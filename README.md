@@ -1,42 +1,97 @@
-# Horizon Gemma 4 · prévia técnica
+# Horizon Gemma 4 · Windows technical preview
 
-Inferência local de texto com Gemma 4 26B A4B IT em UD-Q4_K_M. O usuário baixa o [GGUF do Hugging Face](https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF) sob os [termos do Gemma 4](https://huggingface.co/google/gemma-4-26B-A4B-it). Este repositório não redistribui pesos.
+Run Gemma 4 26B A4B IT locally on a single Windows GPU.<br>
+Horizon keeps frequently selected experts in VRAM and serves misses from pinned RAM.<br>
+This text-only CLI uses the same UD-Q4_K_M file as both llama.cpp comparisons below.
 
-## Instalação
+| Input | Output | Horizon | llama P | llama D |
+|---:|---:|---:|---:|---:|
+| 125 | 128 | 1.563 / 0.347 / 103.69 | 3.070 / 0.276 / 45.46 | 2.687 / 0.249 / 52.08 |
+| 749 | 128 | 1.870 / 0.510 / 93.39 | 3.222 / 0.376 / 44.72 | 2.979 / 0.500 / 51.26 |
+| 4096 | 128 | 2.385 / 0.999 / 91.58 | 4.121 / 1.189 / 43.34 | 4.443 / 1.948 / 51.09 |
+| 16384 | 128 | 4.741 / 3.299 / 88.08 | 7.627 / 4.640 / 42.49 | 10.274 / 7.709 / 50.40 |
+| 32000 | 128 | 8.544 / 6.984 / 81.70 | 12.900 / 9.845 / 41.57 | 18.594 / 15.937 / 48.22 |
+| 4096 | 512 | 6.401 / 0.999 / 94.65 | 13.008 / 1.207 / 43.37 | 12.061 / 1.968 / 50.61 |
+| 32000 | 512 | 13.075 / 6.981 / 84.07 | 22.169 / 9.845 / 41.61 | 26.480 / 15.878 / 48.38 |
 
-Windows 11 x64, Python 3.13 x64 com o launcher py, Microsoft Visual C++ Redistributable x64, 64 GB de RAM e RTX sm_120 com pelo menos 12 GB e driver compatível com CUDA 12.8. Use uma GPU primária. Feche outros consumidores de VRAM. A RTX 5070 é a placa certificada desta prévia. Outras RTX sm_120 são experimentais. A quantidade de SMs pode afetar a igualdade bit a bit.
+**2026-12-13 UTC** · NVIDIA GeForce RTX 5070 (12,227 MiB, driver 610.88), Intel Core i7-14700, 20 cores / 28 threads, 63.77 GiB usable RAM, Windows 11 Professional 10.0.26300.9974. Horizon `75ae9ab` with Python 3.13.5 and PyTorch 2.11.0+cu128, automatic S. llama.cpp b13077 Windows CUDA 13.5. P uses -b/-ub 2048, -ncmoe 20 and -t/-tb 20. D uses -b/-ub 512, -ncmoe 16 and -t/-tb 28. Both use -ngl 99, -c 32768, -fa on, --load-mode none (mmap off) and one server slot.
 
-Na raiz de um clone limpo, abra o PowerShell. O instalador confere o ZIP e as DLLs e instala wheels com hashes. Não há compilação. A instalação e o modelo requerem vários GB livres além dos 16.947.541.728 bytes do GGUF.
+With 125 input tokens and 128 outputs, Horizon's median TTFT was 0.347 s versus 0.276 s for P and 0.249 s for D. At 32,000 inputs, median total time was 8.544 s, 12.900 s and 18.594 s respectively. Horizon used S=58 across measured requests. A fresh Horizon CLI process took a median 66.803 s to first output across 3 starts, including model verification and warmup. OS file cache state was unknown.
+
+Cells show **median total seconds / TTFT seconds / post-first-token decode tok/s**. Greedy, fixed output, EOG suppressed. Each length has two warmups, then ten measured prompts for 128 outputs or five for 512. Times exclude loading. Horizon synchronizes the first and last token on the host. llama.cpp reports prompt evaluation and generation internally, excluding HTTP. These boundaries differ, particularly for short prompts.
+
+[Quartiles, paired confidence intervals, startup and memory](results/preview-v0.1/table.md) · [Request log](results/preview-v0.1/requests.jsonl) · [Manifest](results/preview-v0.1/manifest.json) · [Technical notes](docs/TECHNICAL.md)
+
+## Limits and requirements
+
+- **One measured GPU.** Windows 11 x64, one primary GeForce RTX 5070, 12 GB VRAM and **64 GB system RAM**. Other RTX sm_120 cards with at least 12 GB are experimental. Different SM counts can change bitwise results. Windows changes its available GPU budget between sessions.
+- Batch one, single-turn text, greedy only. No API server. Choose `--context 8192`, `16384` or `32768` (default). The formatted input and requested output must fit together. The preview does not implement the model's full context or multimodal features.
+- Python 3.13 x64 with the Windows `py` launcher, Microsoft Visual C++ Redistributable x64 and an NVIDIA driver compatible with the supplied CUDA 12.8 PyTorch wheel. The optional comparison uses the separate CUDA 13.5 build of llama.cpp. Allow space for the model, wheels, extracted binaries and logs. Close other large GPU workloads before starting.
+- The included archive is a **local preview**. Some compressed CUDA debug records retain build directory names. Review these before public distribution.
+
+## Install and run
+
+In PowerShell at the root of a clean clone, run the installer. It verifies the binary archive and DLLs, creates a virtual environment, installs hash-pinned wheels and records the checkout identity. No compiler is required. Repeat setup after changing revisions.
 
 ~~~powershell
 .\setup.ps1
-$python = ".\.venv\Scripts\python.exe"
-& $python -m horizon_gemma4 fetch
-& $python -m horizon_gemma4 chat "Como funciona uma biblioteca de sementes?" --max-tokens 128
-& $python -m horizon_gemma4 selftest --quick
-& $python -m horizon_gemma4 selftest --full
+$py = ".\.venv\Scripts\python.exe"
+& $py -m horizon_gemma4 fetch
+& $py -m horizon_gemma4 selftest --quick
+& $py -m horizon_gemma4 chat "Why do leaves change color?" --max-tokens 128
 ~~~
 
-Use `fetch --gguf "pasta\modelo.gguf"` para registrar um arquivo existente. O tamanho e o SHA-256 são conferidos antes do uso. HORIZON_GGUF, HORIZON_BIN e HORIZON_CACHE permitem escolher arquivo, pasta de DLLs e pasta de cache. Por padrão o download fica em .cache. A execução dispensa Git. A identidade é o commit registrado pelo setup e o manifesto qualificado pelo selftest. Em uma cópia sem Git, informe o commit ao setup com -Commit ou a identidade ficará UNKNOWN. Execute novamente o setup depois de mudar de commit.
+**Fetch** obtains the pinned [Unsloth GGUF](https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF). Use `fetch --gguf ".\models\gemma-4-26B-A4B-it-UD-Q4_K_M.gguf"` to verify an existing copy by size and SHA-256. The default model record lives in `.cache`. Override it with `HORIZON_GGUF`. The binary and cache directories accept `HORIZON_BIN` and `HORIZON_CACHE`.
 
-## Uso e limites
+**Selftest** checks template IDs, FP32 logit hashes over teacher-forced positions and the public 4096-token control. The expected values come from the frozen [input inventory](horizon_gemma4/data/ORIGINS.md). Use `selftest --full` for all probes. At the largest context it starts at automatic S, includes 17 and 40 when available and visits 50, 56 and 62 only up to that ceiling. Smaller contexts check automatic S and 17. Duplicate capacities run once. A skip reports free memory after the fixed arena. Add `--log outputs.jsonl` to inspect actual S and memory per request. A match concerns these probes only.
 
-O chat aceita um texto ou stdin. Usa o template do GGUF sem raciocínio explícito, greedy desde o primeiro token e parada em EOG. O prefill nativo fixa argmax no primeiro token. Não há controles de amostragem. A saída começa com o primeiro token e segue em blocos de até oito. O TTFT começa no prefill do pedido, após carga e aquecimento. A taxa de decode exclui o primeiro token e inclui a entrega dos blocos seguintes.
+**Chat** accepts a prompt or stdin. The first token is selected by argmax. Subsequent tokens arrive in blocks of up to eight until EOG or the requested limit. The displayed TTFT starts after session startup and shape warmup. A fresh command includes both.
 
-O contexto padrão é 32768. Também há --context 8192 e 16384. Entrada formatada mais saída solicitada deve caber no contexto. A sessão escolhe automaticamente de 17 a 63 slots por camada. Até 256 tokens usa short-shared e acima disso usa native. Não há caminho alternativo abaixo de 17 slots. A RAM de processo pode ultrapassar 41 GiB.
-
-O teste rápido verifica os 22 exemplos de tokenização, dez sondas curtas, uma de 8k e o controle público de 4096 tokens (primeiro ID 1558). O completo verifica em C=32768 os seis valores positivos da matriz, 17, 40, 50, 56, 62 e 63, e os extremos nos dois contextos menores. O controle S=0 é uma referência externa congelada para todas as sondas curtas. Esta distribuição nunca executa S=0. A matriz fixa verifica numérica e pode consumir mais VRAM que o modo automático. A mensagem de igualdade se refere aos logits e IDs. Use --log arquivo.jsonl para registrar também a memória, inclusive a indicação within_budget por pedido. [Origem das entradas](horizon_gemma4/data/ORIGINS.md).
-
-## Bench
-
-Baixe da [release b13077](https://github.com/ggml-org/llama.cpp/releases/tag/b13077) os arquivos llama-b13077-bin-win-cuda-13.5-x64.zip e cudart-llama-bin-win-cuda-13.5-x64.zip para a mesma pasta. O comparador requer driver compatível com CUDA 13.5. O kit confere ambos os hashes e usa o servidor oficial em loopback.
+**Bench** uses an external, loopback-only comparison server. Download `llama-b13077-bin-win-cuda-13.5-x64.zip` and `cudart-llama-bin-win-cuda-13.5-x64.zip` from [b13077](https://github.com/ggml-org/llama.cpp/releases/tag/b13077) into the same directory. The kit verifies both hashes. Use a new output path for each run.
 
 ~~~powershell
-& $python -m horizon_gemma4 bench --llama-zip ".\llama-b13077-bin-win-cuda-13.5-x64.zip" --output outputs\ensaio.jsonl --threads-prefill 20 --threads-decode 28 --warmups 1 --repeats 2
+& $py -m horizon_gemma4 bench --preview --llama-zip ".\llama-b13077-bin-win-cuda-13.5-x64.zip" --output outputs\requests.jsonl
+& $py -m horizon_gemma4.report outputs\requests.jsonl --out outputs\summary
 ~~~
 
-Cada célula combina domínio, comprimento e motor. O kit alterna blocos de dois domínios em ordem inversa na segunda metade. Um motor por vez, 128 tokens greedy com EOG suprimido, C=32768. O número ideal de threads depende da CPU. Ambos os perfis usam FA, 99 camadas na GPU solicitadas e --load-mode none (mmap desligado nesta versão). O perfil de prefill usa batch e microbatch 2048 e 20 camadas MoE na CPU. O de decode usa 512 e 16. A tabela agrega médias dos pedidos medidos do JSONL. Os tempos do comparador vêm do servidor e excluem HTTP. Os tempos do Horizon são locais, com sincronização no primeiro e último token. O kit é para validação, sem conclusão comparativa.
+To rebuild the published table without inference, run `& $py -m horizon_gemma4.report results\preview-v0.1\requests.jsonl --out outputs\replay`. Compare `table.md` with the tracked copy. The report checks the full paired order and timing arithmetic. New timings will vary.
 
-## Recompilação opcional
+## How it works
 
-Em um prompt x64 do Visual Studio 2022 com CUDA Toolkit 12.8, Ninja e CMake, defina TORCH para a pasta torch do ambiente e GGML_SRC e PACKING_SRC para os dois checkouts indicados em [avisos](THIRD_PARTY_NOTICES.md), respectivamente b13077 e d812350. Execute native\build.cmd e aponte HORIZON_BIN para a pasta native. Qualifique o novo manifesto com selftest --full. O build local usa nomes de símbolos legíveis. O manifesto distribuído mapeia os nomes originais das DLLs de referência.
+**Decode reuses experts.** Each layer has S GPU slots. A GPU directory protects current hits and picks least-recently-used victims for misses. CUDA unified virtual addressing (UVA) makes the pinned host bank visible to the device. A transfer stream fills missing slots while the compute stream works on the shared branch and resident experts. An event gates the work that needs the incoming weights.
+
+**Memory follows the session.** CUDA virtual memory management (VMM) reserves addresses independently of physical pages. After allocating fixed buffers Horizon checks board-wide free memory and the Windows process budget. It maps what fits, up to 63 slots per layer, and requires at least 17 for staging. Between completed requests it can release or restore whole pages without moving graph addresses.
+
+**The decode loop stays on the GPU.** A CUDA graph covers embedding, attention, routing, expert work, output projection and greedy selection. The device loop advances positions. Chat collects blocks for streaming. The benchmark collects a fixed output and masks end markers.
+
+**Prefill changes the unit of reuse.** Up to 256 input tokens the short path shares decode machinery. Longer prompts use a native layer sweep. Each layer stages its expert bank once across prompt groups, reusing resident weights and fetching missing ones. Staging the next layer overlaps computation on the current layer. Borrowed cache storage is restored before decode. See the [historical PCIe copy counts and source files](docs/HISTORY.md#host-to-device-copies) for the instrumented comparison. Explicit H2D copies cover only part of bus traffic.
+
+## Quality against Q8_0
+
+The sealed rc3 evaluation compares top-1 agreement at teacher-forced positions. Both columns use Q8_0 as reference. The last column gives the overall one-sided McNemar p-value for worse agreement by Horizon. The public timing run did not rerun these private suites.
+
+| Suite | Positions | Horizon | llama.cpp Q4_K_M | Horizon-only / control-only matches | p |
+|:---|---:|---:|---:|---:|---:|
+| Short | 16,384 | 15,435 (94.21%) | 15,401 (94.00%) | 289 / 255 | 0.9333 |
+| Medium | 6,144 | 5,788 (94.21%) | 5,797 (94.35%) | 111 / 120 | 0.2994 |
+| Long | 5,632 | 5,302 (94.14%) | 5,293 (93.98%) | 119 / 110 | 0.7456 |
+
+Horizon recovered **36/36 needles**. The tests measure agreement and retrieval on fixed inputs. They do not establish equal answer quality. The quality corpora are not redistributed.
+
+The [rc3 receipts](results/preview-v0.1/evidence.json) contain SHA-256 references for `accepted-r12-short-grade.json`, `accepted-r12-mid-grade.json`, `accepted-r12-long-grade.json`, `accepted-r12-needles-grade.json` and their raw observations, checked against `accepted-r12-policy-decision.json`.
+
+## FAQ
+
+**Why disable mmap?** The Windows comparison sweep selected a non-mapped loading profile. Keeping it fixed controls the loading mode across both arms. The b13077 server spells the no-mmap setting `--load-mode none`.
+
+**Why N=20 and N=16?** N is the number of MoE layers placed on the CPU. The larger prefill batches need room for temporary buffers. The smaller decode profile keeps more layers on the GPU while meeting the earlier memory screen. See [selection evidence](docs/HISTORY.md#comparator-selection).
+
+**Why two profiles?** A setting that minimizes prompt latency can cost more on the following tokens. Both profiles run every prompt. Each column uses one unchanged configuration from start to finish.
+
+## Credits and terms
+
+Horizon provides the expert cache, memory policy, graph orchestration, layer staging and CLI. The prefill path uses modified ggml/llama.cpp b13077 kernels under MIT, including quantized matrix multiplication and flash attention. A separate ggml build supports packing.
+
+Horizon is distributed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY_NOTICES.md). Weights are downloaded separately. Google's [Gemma 4 model card and license](https://huggingface.co/google/gemma-4-26B-A4B-it) identifies Apache-2.0 for this model.
+
+For an optional local build, use a Visual Studio 2022 x64 developer prompt with CUDA Toolkit 12.8, Ninja and CMake. Set `TORCH` to the installed torch directory and `GGML_SRC` and `PACKING_SRC` to the two revisions in the notices. Run `native\build.cmd`, set `HORIZON_BIN` to the native output directory and qualify the new build with `selftest --full`. The table covers the bundled binaries.
