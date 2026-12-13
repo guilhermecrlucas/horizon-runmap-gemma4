@@ -42,6 +42,7 @@ def parser():
     mode.add_argument("--quick", action="store_true")
     mode.add_argument("--full", action="store_true")
     bench = sub.add_parser("bench", help="Compara com llama.cpp b13077")
+    bench.add_argument("--preview", action="store_true", help="Matriz fixa espelhada e partidas a frio")
     bench.add_argument("--llama-zip", type=Path, required=True)
     bench.add_argument(
         "--cudart-zip",
@@ -50,8 +51,8 @@ def parser():
     )
     bench.add_argument("--threads-prefill", type=positive, default=20)
     bench.add_argument("--threads-decode", type=positive, default=28)
-    bench.add_argument("--warmups", type=positive, default=1)
-    bench.add_argument("--repeats", type=positive, default=2)
+    bench.add_argument("--warmups", type=positive)
+    bench.add_argument("--repeats", type=positive)
     bench.add_argument("--output", type=Path, default=Path("outputs/bench.jsonl"))
     for command in (download, chat, test, bench):
         command.add_argument("--gguf", type=Path, help="Usa um GGUF local verificado")
@@ -76,7 +77,15 @@ def main():
     os.environ["CUDA_CACHE_PATH"] = str(CACHE / "cuda")
     (CACHE / "cuda").mkdir(exist_ok=True)
     if args.command == "bench":
-        from .bench import run
+        if args.preview:
+            if (args.warmups or args.repeats or args.threads_prefill != 20
+                    or args.threads_decode != 28):
+                raise ValueError("--preview usa perfis e contagens fixos")
+            from .preview import run
+        else:
+            args.warmups = args.warmups or 1
+            args.repeats = args.repeats or 2
+            from .bench import run
 
         return run(args)
     from .hardware import check

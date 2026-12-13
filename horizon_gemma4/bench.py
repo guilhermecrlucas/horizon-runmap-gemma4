@@ -44,7 +44,7 @@ def panel(index, warmups, repeats):
                 )
 
 
-def horizon(index, warmups, repeats, output):
+def horizon(index, warmups, repeats, output, *, jobs=None):
     from .hardware import check
 
     check()
@@ -57,14 +57,15 @@ def horizon(index, warmups, repeats, output):
     manifest = check_native()
     with ExitStack() as stack, output.open("a", encoding="utf8") as log:
         session = Session(stack, 32768, True, None)
-        host = torch.empty(128, dtype=torch.long, pin_memory=True)
+        host = torch.empty(512 if jobs is not None else 128, dtype=torch.long, pin_memory=True)
         for n in LENGTHS:
             warm(session, n)
-        for ids, meta in panel(index, warmups, repeats):
+        for ids, meta in (jobs if jobs is not None else panel(index, warmups, repeats)):
+            limit = meta.get("limit", 128)
             session.boundary()
             with measure(session, len(ids)) as stats:
-                result = generate(session.pre, ids, host)
-            if len(result["tokens"]) != 128:
+                result = generate(session.pre, ids, host[:limit])
+            if len(result["tokens"]) != limit:
                 raise ValueError("Decode incompleto")
             emit(
                 log,

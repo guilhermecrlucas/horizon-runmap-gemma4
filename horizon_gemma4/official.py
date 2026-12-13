@@ -137,7 +137,7 @@ def server(exe, model, config, log):
             nv.nvmlInit()
             try:
                 gpu = nv.nvmlDeviceGetHandleByIndex(0)
-                yield lambda ids: request(url, ids, proc.pid, counter, gpu)
+                yield lambda ids, limit=128: request(url, ids, proc.pid, counter, gpu, limit)
             finally:
                 counter.close()
                 nv.nvmlShutdown()
@@ -147,12 +147,12 @@ def server(exe, model, config, log):
                 proc.wait(timeout=30)
 
 
-def request(url, ids, pid, counter, gpu):
+def request(url, ids, pid, counter, gpu, limit=128):
     body = json.dumps(
         dict(
             prompt=ids,
             cache_prompt=False,
-            n_predict=128,
+            n_predict=limit,
             temperature=0,
             ignore_eos=True,
             return_tokens=True,
@@ -188,12 +188,12 @@ def request(url, ids, pid, counter, gpu):
     t = result["timings"]
     tokens = result["tokens"]
     if (
-        len(tokens) != 128
-        or t["predicted_n"] != 128
+        len(tokens) != limit
+        or t["predicted_n"] != limit
         or t["prompt_n"] != len(ids)
         or t.get("cache_n", 0) != 0
     ):
-        raise RuntimeError(f"Pedido divergente. Esperado {len(ids)}+128 sem cache, recebido {t}")
+        raise RuntimeError(f"Pedido divergente. Esperado {len(ids)}+{limit} sem cache, recebido {t}")
     ttft = t["prompt_ms"] / 1000
     decode = t["predicted_ms"] / 1000
     return dict(
@@ -202,7 +202,7 @@ def request(url, ids, pid, counter, gpu):
         ttft_s=ttft,
         decode_s=decode,
         total_s=ttft + decode,
-        decode_tps=127 / decode,
+        decode_tps=(limit - 1) / decode,
         peak_rss=psutil.Process(pid).memory_info().peak_wset,
         memory=dict(
             free_min=min(readings), samples=len(readings), nonlocal_before=before, nonlocal_after=after

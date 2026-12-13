@@ -1,3 +1,5 @@
+"""Benchmark-only timer for fixed-output greedy requests."""
+
 import hashlib
 from time import perf_counter_ns
 
@@ -5,6 +7,7 @@ from time import perf_counter_ns
 def generate(pre, ids, host):
     import torch
 
+    steps = len(host) - 1
     m = pre.model
     m.reset()
     m.stream.synchronize()
@@ -24,9 +27,9 @@ def generate(pre, ids, host):
         host[1 + lo : 1 + hi].copy_(m.result[: hi - lo], non_blocking=True)
 
     if hasattr(pre, "after_first"):
-        pre.after_first(127, decode)
+        pre.after_first(steps, decode)
     else:
-        decode(0, 127)
+        decode(0, steps)
     m.stream.synchronize()
     finish = perf_counter_ns()
 
@@ -38,8 +41,8 @@ def generate(pre, ids, host):
         last_logits=fingerprint(m.graph_logits),
         total_s=(finish - start) / 1e9,
         ttft_s=(boundary - start) / 1e9,
-        decode_tps=127e9 / (finish - boundary),
-        misses_per_token=(misses() - before).item() / 127,
+        decode_tps=steps * 1e9 / (finish - boundary),
+        misses_per_token=(misses() - before).item() / steps,
         copies=getattr(pre, "last_copies", 0),
         tokens=host.tolist(),
     )
