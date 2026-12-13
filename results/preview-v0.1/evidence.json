@@ -1,0 +1,95 @@
+{
+  "source_commit": "bab5bdb766939c67ab86d6b3678b2aa4a01050d9",
+  "quality": {
+    "short": {
+      "file": "accepted-r12-short-grade.json",
+      "grade_sha256": "d829bb6212fadd9921cd1fa8ddc00c8496c79a0d5f7a6c6e0de5fdc02d7baa3f",
+      "raw_sha256": "b5c7e6b94f38ed9b8e3197e749ab15d64b7e5cc58673f52b1f63bcaa54d483b9",
+      "correct": 15435,
+      "control_correct": 15401,
+      "n": 16384,
+      "gains": 289,
+      "losses": 255,
+      "delta_pp": 0.20751953125,
+      "p_worse": 0.9333093281579157,
+      "conversation_ci95_pp": [
+        -0.067138671875,
+        0.48828125
+      ],
+      "min_group_p": 0.1334228515625
+    },
+    "mid": {
+      "file": "accepted-r12-mid-grade.json",
+      "grade_sha256": "ae9da1e87e7a56231f4b8521bab9c082001cb91b52541b9d2923f5a63f689e2e",
+      "raw_sha256": "b2fd5ec9a6790f8dc682ef572db85da12c9fb3eababa80e12bbf980dbc7a12de",
+      "correct": 5788,
+      "control_correct": 5797,
+      "n": 6144,
+      "gains": 111,
+      "losses": 120,
+      "delta_pp": -0.146484375,
+      "p_worse": 0.2993666798053821,
+      "conversation_ci95_pp": [
+        -0.6022135416666666,
+        0.29296875
+      ],
+      "min_group_p": 0.07281772720149135
+    },
+    "long": {
+      "file": "accepted-r12-long-grade.json",
+      "grade_sha256": "85fe2e84dfd85cb75494227ae7bd059102ac118dd108bcc92e6011b4495876da",
+      "raw_sha256": "85b5e5dcb1cf4e5e249ac6cb3ddffa0a15324e6487a5c8b7d51e4120dd42c9e8",
+      "correct": 5302,
+      "control_correct": 5293,
+      "n": 5632,
+      "gains": 119,
+      "losses": 110,
+      "delta_pp": 0.15980113636363635,
+      "p_worse": 0.7455917388365292,
+      "conversation_ci95_pp": [
+        -0.3677332261029411,
+        0.7449334368393232
+      ],
+      "min_group_p": 0.4999999999999998
+    },
+    "needles": {
+      "file": "accepted-r12-needles-grade.json",
+      "grade_sha256": "166b9f9a5bfd3cf0bf01b4d20e7392039b68ac09aec6f6dfa3cbe3021a366bf5",
+      "raw_sha256": "12f170c3e3b034b2369b683368c84ee26be5962429339b239cc36e0f8aa738f4",
+      "correct": 36,
+      "n": 36
+    }
+  },
+  "history": {
+    "early_median_tps": 33.27228805824795,
+    "pre_release_median_tps": 101.19051752461593,
+    "sweep": [
+      2048,
+      2048,
+      20,
+      20,
+      0
+    ],
+    "recommended_decode_n": 16,
+    "first_h2d_gb": 11.6397312,
+    "accepted_h2d_gb": 11.54928128,
+    "llama_h2d_gb": 133.839434756,
+    "input_tokens": 32000,
+    "input_sha256": "88f8211ba891fa3bc32ef80dd3533733d6938eb1100e206ecd57a43a86b6b093"
+  },
+  "artifacts_sha256": {
+    "evidence/round12/accepted-r12-policy-decision.json": "e5435d0079f29aaabf5938fb2f760f948b2700c6a9bac30810f524f431b00668",
+    "evidence/round12/accepted-r12-short-grade.json": "d829bb6212fadd9921cd1fa8ddc00c8496c79a0d5f7a6c6e0de5fdc02d7baa3f",
+    "evidence/round12/accepted-r12-mid-grade.json": "ae9da1e87e7a56231f4b8521bab9c082001cb91b52541b9d2923f5a63f689e2e",
+    "evidence/round12/accepted-r12-long-grade.json": "85fe2e84dfd85cb75494227ae7bd059102ac118dd108bcc92e6011b4495876da",
+    "evidence/round12/accepted-r12-needles-grade.json": "166b9f9a5bfd3cf0bf01b4d20e7392039b68ac09aec6f6dfa3cbe3021a366bf5",
+    "evidence/round2-final.json": "737c232ef360fce184d35c7767de9e60078fa15d2a60c0eadee26962b71e425d",
+    "evidence/round11/b13077-selection-v2.json": "bec7bdc40749a064a65c627bcca1f5b528f6332a90e42e712ef5d3629625f336",
+    "evidence/round11/closing.json": "9f094fbc091c16f049e39df45bfa8ca9d5568eb5c1623ce13527e229dd5660fb",
+    "evidence/round12/ggml-profile-components.json": "cb7cd6f1b0f58fd3fb0e87c6184f7d5f5cceae70f9c1f7927235f6309f5edab3",
+    "evidence/round12/native-profile.jsonl": "33cba9cc08e9df51a7936c122b67682f1362e7090e0335fb17e653510634125c",
+    "evidence/round12/accepted-r12-profile.jsonl": "2b825ac9475aec72ab613c7e1640e7e0a6a694a6794c0c4fd82185ab31353c5c",
+    "evidence/round12/ggml-profile.jsonl": "ae951e85139ecd8365b9b807a825343530ef982b903bd780e3667b7316d4bef6",
+    "evidence/round12b/comparator.json": "6b3db4a9e615154333a088a515268931cabda5d186db49a7ef4a18a811f299e9"
+  }
+}
