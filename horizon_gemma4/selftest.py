@@ -27,15 +27,10 @@ def check_chat(model):
     return True
 
 
-def matrix(full):
-    if not full:
-        yield 32768, None
-        return
-    for s in (17, 40, 50, 56, 62, 63):
-        yield 32768, s
-    for c in (8192, 16384):
-        for s in (17, 63):
-            yield c, s
+def matrix(context, automatic):
+    """Descend from the admitted capacity. Never map extra pages for a test."""
+    fixed = (62, 56, 50, 40, 17) if context == 32768 else (17,)
+    return [automatic, *(s for s in fixed if s != automatic)]
 
 
 def exercise(session, rows, host, log, quick):
@@ -87,9 +82,22 @@ def run(model, full, log):
     if len(rows) != 17 or len({r["id"] for r in rows}) != 17:
         raise ValueError("Oráculo incompleto")
     host = torch.empty((128, 262144), dtype=torch.float32, pin_memory=True)
-    for c, s in matrix(full):
+    for c in ((32768, 8192, 16384) if full else (32768,)):
         with ExitStack() as stack:
-            session = Session(stack, c, False, log, s)
-            exercise(session, rows, host, log, not full)
+            session = Session(stack, c, False, log)
+            session.boundary()
+            automatic = session.slots
+            free = session.bank.after_fixed["nvml_free"] // 2**20
+            emit(log, dict(schema=2, phase="matrix", context=c, automatic=automatic, free_mib=free))
+            for s in (matrix(c, automatic) if full else [automatic]):
+                if s > session.slots:
+                    print(f"pulado: VRAM livre insuficiente para S={s} ({free} MiB livres)", flush=True)
+                    emit(log, dict(schema=2, phase="skip", context=c, slots=s, free_mib=free))
+                    continue
+                if s < automatic:
+                    # Keep this lower test point fixed across request boundaries.
+                    session.auto = False
+                    session.change_capacity(s)
+                exercise(session, rows, host, log, not full)
         del session
     print("IDÊNTICO À REFERÊNCIA")
