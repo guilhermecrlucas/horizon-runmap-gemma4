@@ -99,7 +99,7 @@ def environment(exe):
                     if p.suffix.lower() in (".exe", ".dll")},
         llama="b13077", llama_zip=LLAMA_SHA, cudart_zip=CUDA_SHA, model=SHA,
         corpus=digest(DATA / "bench.json.gz"), lock=digest(ROOT / "requirements.lock"),
-        archive=digest(ROOT / "dist/bin-win-x64-sm120.zip"),
+        archive=(BIN / "archive.sha256").read_text().strip() if (BIN / "archive.sha256").is_file() else "UNKNOWN",
         configs=CONFIGS, sampling="UNSUPPORTED", file_cache="UNKNOWN",
     )
 

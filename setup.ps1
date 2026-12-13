@@ -1,16 +1,31 @@
-param([string]$Wheelhouse, [string]$Commit)
+param([string]$Wheelhouse, [string]$Commit, [string]$BinZip)
 $ErrorActionPreference = "Stop"
+if ($BinZip) { $BinZip = (Resolve-Path -LiteralPath $BinZip).ProviderPath }
 Push-Location $PSScriptRoot
 try {
-    $archive = "dist/bin-win-x64-sm120.zip"
-    $expected = ((Get-Content "$archive.sha256" -Raw) -split "\s+")[0]
-    if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { throw "Invalid native archive" }
+    $release = Get-Content -Raw -LiteralPath "release.json" | ConvertFrom-Json
+    $archive = $BinZip
+    if (!$archive) {
+        if ($release.owner -eq "OWNER" -or $release.repo -eq "REPO") {
+            throw "Set owner and repo in release.json before publishing, or use -BinZip with a local archive."
+        }
+        foreach ($part in @($release.owner, $release.repo)) {
+            if ($part -notmatch '^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$') { throw "Invalid GitHub owner or repository" }
+        }
+        $url = "https://github.com/$($release.owner)/$($release.repo)/releases/download/preview-v0.1/bin-win-x64-sm120.zip"
+        New-Item -ItemType Directory -Force -Path .cache | Out-Null
+        $archive = Join-Path $PSScriptRoot ".cache/bin-win-x64-sm120.zip"
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
+    }
+    $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($hash -ne $release.sha256) { throw "Invalid native archive SHA-256" }
     $bin = "bin/win-x64-sm120"
     Expand-Archive -LiteralPath $archive -DestinationPath $bin -Force
     foreach ($line in Get-Content "$bin/SHA256SUMS") {
         $hash, $name = $line -split "  ", 2
         if ((Get-FileHash -LiteralPath "$bin/$name" -Algorithm SHA256).Hash -ne $hash) { throw "Invalid DLL $name" }
     }
+    Set-Content -Encoding ascii "$bin/archive.sha256" $release.sha256
     if (!$Commit -and (Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path .git)) {
         $Commit = git rev-parse HEAD
         if ($LASTEXITCODE -or (git status --porcelain)) { throw "Use a clean clone" }

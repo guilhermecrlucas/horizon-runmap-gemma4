@@ -1,5 +1,6 @@
 @echo off
 setlocal
+set "LINK=/PDBALTPATH:release.pdb"
 cd /d "%~dp0"
 if not defined TORCH exit /b 1
 for %%D in (decode context planar pipeline packed) do if not exist %%D mkdir %%D

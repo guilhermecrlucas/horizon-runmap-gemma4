@@ -16,3 +16,5 @@ native/build/
 native/SHA256SUMS
 native/build-manifest.json
 *.log
+dist/*.zip
+dist/*.zip.sha256

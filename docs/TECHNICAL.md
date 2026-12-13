@@ -2,6 +2,8 @@
 
 **2026-12-13 UTC** · NVIDIA GeForce RTX 5070 (12,227 MiB, driver 610.88), Intel Core i7-14700, 20 cores / 28 threads, 63.77 GiB usable RAM, Windows 11 Professional 10.0.26300.9974. Horizon `75ae9ab` with Python 3.13.5 and PyTorch 2.11.0+cu128, automatic S. llama.cpp b13077 Windows CUDA 13.5. P uses -b/-ub 2048, -ncmoe 20 and -t/-tb 20. D uses -b/-ub 512, -ncmoe 16 and -t/-tb 28. Both use -ngl 99, -c 32768, -fa on, --load-mode none (mmap off) and one server slot.
 
+The log identifies the measured build as `75ae9ab` (source `678a4a6` after removing the ZIP from Git history). The Release uses rebuilt DLLs. The original measurements and binary hashes remain in the log.
+
 ## Start with the cost of one request
 
 The first token and the next hundred tokens ask different things of a machine. Prefill processes the prompt in parallel. In decode, every new token depends on the previous choice. A system can finish a response sooner even when its first token arrives later. That distinction shaped both the implementation and the benchmark.

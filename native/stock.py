@@ -8,8 +8,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
-root = Path(__file__).resolve().parent
-upstream = Path(os.environ["GGML_SRC"]).resolve()
+root = Path(__file__).absolute().parent
+upstream = Path(os.environ["GGML_SRC"]).absolute()
 build = root / "build/stock"
 private = build / "private"
 private.mkdir(exist_ok=True)

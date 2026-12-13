@@ -82,6 +82,46 @@ def nonlocal_mib(row):
     return usage / MIB if isinstance(usage, int) else usage
 
 
+def comparisons(requests):
+    """Choose the better llama.cpp median independently for each metric and cell."""
+    groups = {}
+    for row in requests:
+        if not row["warmup"]:
+            groups.setdefault((row["n"], row["limit"], row["engine"]), []).append(row)
+    ratios = {key: [] for key in ("total", "decode", "ttft_4k", "ttft_short")}
+    tables = {}
+    for key, field, digits in (("total", "total_s", 3), ("ttft", "ttft_s", 3), ("decode", "decode_tps", 2)):
+        lines = ["| Input | Output | Horizon | llama P | llama D | Speedup vs best llama.cpp |",
+                 "|---:|---:|---:|---:|---:|---:|"]
+        for n, limit in CELLS:
+            values = [float(np.median([r[field] for r in groups[n, limit, arm]])) for arm in ARMS]
+            h, p, d = values
+            ratio = h / max(p, d) if key == "decode" else min(p, d) / h
+            bucket = ("ttft_4k" if n >= 4096 else "ttft_short") if key == "ttft" else key
+            ratios[bucket].append(ratio)
+            cells = " | ".join(f"{value:.{digits}f}" for value in values)
+            lines.append(f"| {n} | {limit} | {cells} | {ratio:.2f}× |")
+        tables[key] = "\n".join(lines)
+    return tables, {key: [min(v), max(v)] for key, v in ratios.items()}
+
+
+def speedups(ranges):
+    def span(key):
+        low, high = ranges[key]
+        return f"{low:.2f}–{high:.2f}×"
+
+    return (f"**Total** {span('total')} · **Decode** {span('decode')} · "
+            f"**TTFT at 4,096+ inputs** {span('ttft_4k')} · **Short TTFT** {span('ttft_short')}")
+
+
+def comparison_block(tables):
+    return "\n\n".join([
+        "### Total response time (s)", tables["total"],
+        "### Time to first token (s)", tables["ttft"],
+        "### Decode after the first token (tok/s)", tables["decode"],
+    ])
+
+
 def summaries(requests):
     rng = np.random.default_rng(SEED)
     metrics = [
@@ -92,16 +132,13 @@ def summaries(requests):
         "| Input | Output | Horizon − llama P (s) | Horizon − llama D (s) |",
         "|---:|---:|---:|---:|",
     ]
-    compact = ["| Input | Output | Horizon | llama P | llama D |", "|---:|---:|---:|---:|---:|"]
     for n, limit in CELLS:
         times = []
-        medians = []
         for engine in ARMS:
             sample = [r for r in requests if not r["warmup"] and
                       (r["n"], r["limit"], r["engine"]) == (n, limit, engine)]
             total, ttft, rate = ([r[k] for r in sample] for k in ("total_s", "ttft_s", "decode_tps"))
             times.append(total)
-            medians.append(f"{np.median(total):.3f} / {np.median(ttft):.3f} / {np.median(rate):.2f}")
             slots = interval([r["slots"] for r in sample], 1) if engine == "horizon" else "—"
             free = interval([r["memory"]["free_min"] / MIB for r in sample], 1)
             shared = interval([nonlocal_mib(r) for r in sample], 1)
@@ -109,18 +146,20 @@ def summaries(requests):
                            f"{interval(ttft)} | {interval(rate, 2)} | {slots} | {free} | {shared} |")
         contrasts.append(f"| {n} | {limit} | {paired(times[0], times[1], rng)} | "
                          f"{paired(times[0], times[2], rng)} |")
-        compact.append(f"| {n} | {limit} | " + " | ".join(medians) + " |")
-    return tuple("\n".join(lines) for lines in (compact, metrics, contrasts))
+    return tuple("\n".join(lines) for lines in (metrics, contrasts))
 
 
 def render(rows):
     env, requests, cold, loads = validate(rows)
-    compact, metrics, contrasts = summaries(requests)
+    metrics, contrasts = summaries(requests)
+    tables, ranges = comparisons(requests)
     starts = ", ".join(f"{r['process_to_first_s']:.3f}" for r in cold)
     lines = [
         "# Preview measurements", "",
-        "Medians in each cell read **total seconds / TTFT seconds / decode tokens per second**.",
-        "P favors prefill and D favors decode. Both use llama.cpp b13077.", "", compact, "",
+        speedups(ranges), "",
+        "Medians per cell. P favors prefill and D favors decode. Both use llama.cpp b13077. "
+        "Ratios use unrounded medians, choosing the better profile separately for every metric. "
+        "Above 1× favors Horizon.", "", comparison_block(tables), "",
         "## Distribution by request", "",
         "Median [Q1–Q3] with linear interpolation. Two warmups per cell excluded. "
         "S counts cache slots per layer. Free memory is the sampled board minimum per request. "
