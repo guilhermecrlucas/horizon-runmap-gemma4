@@ -1,0 +1,11 @@
+Horizon Gemma 4 technical preview
+Horizon contributors
+
+This distribution includes software developed by the ggml authors.
+The prefill build uses modified ggml and llama.cpp components, including
+CUDA MMQ and attention kernels from b13077. A separate ggml base library
+supports weight packing. See THIRD_PARTY_NOTICES.md for the revisions,
+modifications and MIT license text.
+
+The model, external comparison server and PyTorch wheels are separate
+downloads. No model weights are included in this distribution.

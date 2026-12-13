@@ -27,3 +27,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Binary distribution
+
+The native archive contains the two ggml base libraries, the linked CUDA prefill objects and Horizon libraries. Its build manifest records component hashes and legacy ABI aliases. Packaging redacts diagnostic path prefixes in four libraries. Embedded CUDA debug records may still contain build directories. The MIT notice above applies to the bundled ggml components. Horizon sources are covered by [LICENSE](LICENSE). See [NOTICE](NOTICE).
