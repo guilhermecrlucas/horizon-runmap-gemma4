@@ -1,0 +1,11 @@
+# Input inventory
+
+The entries here are Horizon-authored or synthetic and distributed with this project under Apache-2.0. The frozen IDs target the pinned GGUF. hashes.json covers each compressed file. Each input hash uses little-endian signed 32-bit token IDs.
+
+* chat.json.gz contains 22 single-user templates. Each entry carries its original text and exact IDs from the Horizon chat and generation fixtures (turn0 through turn9 and generation0 through generation11). The model's non-thinking suffix is included.
+* bench.json.gz contains one synthetic entry at each of 125, 749, 4096, 16384 and 32000 tokens in each domain. The Portuguese entries use library inventories, English entries use stream gauges, code entries use Python filtering functions and conversations use room reservations. Names, measurements, records and requests were generated for this preview. Entries are spans of token IDs cut to length before the assistant suffix.
+* oracle.json.gz contains 10 short prompts authored for the Horizon validation traces (pt01, pt02, en01, en02, code01, code02, chat01, chat02, pt03 and en03). Their 127-token teacher continuations are authored examples from Horizon's synthetic seed-library conversations, cycling through Portuguese, English, code and chat in that order. Model-generated trace suffixes were excluded.
+* Long probes use the four synthetic benchmark families at 8064 tokens and the Portuguese and English families at 32640. Each uses the corresponding seed-library teacher continuation. All cases cover 128 positions including the boundary.
+* public-4096 uses the original Horizon RunMap Portuguese home page text (article0, SHA-256 3730839954be1151bd9f24a7c78a33e3f887fb5973f219efb2ad5e5be2e6699d), with the authored question about claims needing evidence and a Portuguese seed-library continuation. Only the first 4096 IDs are used for greedy first-token validation.
+
+All expected logits were produced by the original reference checkout at bab5bdb766939c67ab86d6b3678b2aa4a01050d9 before export. Each case freezes a hash of the full FP32 array and one hash per position. The short cases additionally carry independent hashes from the reference's zero-slot control. No external benchmark dataset, third-party evaluation text or checkpoint weights are included.
