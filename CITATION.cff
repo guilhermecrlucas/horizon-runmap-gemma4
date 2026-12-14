@@ -6,5 +6,5 @@ authors:
     given-names: Lucas
 version: preview-v0.1
 license: Apache-2.0
-repository-code: "https://github.com/guilhermecrlucas/horizon-gemma4-preview"
-url: "https://github.com/guilhermecrlucas/horizon-gemma4-preview"
+repository-code: "https://github.com/guilhermecrlucas/horizon-runmap-gemma4"
+url: "https://github.com/guilhermecrlucas/horizon-runmap-gemma4"
