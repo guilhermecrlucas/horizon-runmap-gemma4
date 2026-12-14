@@ -64,7 +64,7 @@ Greedy, fixed output, EOG suppressed. Each length has two warmups, then ten meas
 
 ## Install and run
 
-By default, setup downloads `bin-win-x64-sm120.zip` from the `preview-v0.1` GitHub Release. For an existing download, run `.\setup.ps1 -BinZip ".\dist\bin-win-x64-sm120.zip"` instead. Both routes check the SHA-256 in [release.json](release.json) before extraction. Maintainers must replace `OWNER` and `REPO` in that file before tagging the public release.
+By default, setup downloads `bin-win-x64-sm120.zip` from the `preview-v0.1` GitHub Release. For an existing download, run `.\setup.ps1 -BinZip ".\dist\bin-win-x64-sm120.zip"` instead. Both routes check the SHA-256 in [release.json](release.json) before extraction.
 
 In PowerShell at the root of a clean clone, run the installer. It verifies the binary archive and DLLs, creates a virtual environment, installs hash-pinned wheels and records the checkout identity. No compiler is required. Repeat setup after changing revisions.
 
@@ -115,6 +115,10 @@ Horizon recovered **36/36 needles**. The tests measure agreement and retrieval o
 
 The [rc3 receipts](results/preview-v0.1/evidence.json) contain SHA-256 references for `accepted-r12-short-grade.json`, `accepted-r12-mid-grade.json`, `accepted-r12-long-grade.json`, `accepted-r12-needles-grade.json` and their raw observations, checked against `accepted-r12-policy-decision.json`.
 
+## How this was built
+
+Horizon was designed and directed by Lucas Ribeiro. Most of the implementation was written by AI coding agents (OpenAI Codex), working in rounds against written specifications, with Claude used for analysis and planning. No change was accepted on an agent's word. Every round was gated by exact FP32 logit oracles (bitwise checks), paired statistical quality tests against a Q8_0 reference, paired timing comparisons, memory-policy checks and an independent review pass. The llama.cpp configuration was chosen by sweeping its settings. That sweep once erased this project's own prefill lead (round 11), before the layer-wise prefill recovered it (round 12). The protocol is described in [docs/TECHNICAL.md](docs/TECHNICAL.md).
+
 ## FAQ
 
 **Why disable mmap?** The Windows comparison sweep selected a non-mapped loading profile. Keeping it fixed controls the loading mode across both arms. The b13077 server spells the no-mmap setting `--load-mode none`.
@@ -125,7 +129,7 @@ The [rc3 receipts](results/preview-v0.1/evidence.json) contain SHA-256 reference
 
 ## Credits and terms
 
-Horizon provides the expert cache, memory policy, graph orchestration, layer staging and CLI. The prefill path uses modified ggml/llama.cpp b13077 kernels under MIT, including quantized matrix multiplication and flash attention. A separate ggml build supports packing.
+Horizon's own code covers the full decode path (a single CUDA graph with fused kernels, a planar expert weight layout, flash decoding for global attention and greedy selection on the GPU), the per-layer expert cache with its GPU-side LRU and UVA miss handling, elastic VRAM management with CUDA VMM, and the layer-wise prefill scheduler. Inside prefill, quantized matrix multiplication and flash attention use modified ggml/llama.cpp b13077 kernels (MIT), and a separate ggml build supports weight packing. Parts of execution rely on PyTorch (ATen) and cuBLAS.
 
 Horizon is distributed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY_NOTICES.md). Weights are downloaded separately. Google's [Gemma 4 model card and license](https://huggingface.co/google/gemma-4-26B-A4B-it) identifies Apache-2.0 for this model.
 

@@ -6,7 +6,7 @@ try {
     $release = Get-Content -Raw -LiteralPath "release.json" | ConvertFrom-Json
     $archive = $BinZip
     if (!$archive) {
-        if ($release.owner -eq "OWNER" -or $release.repo -eq "REPO") {
+        if ($release.owner -ieq 'owner' -or $release.repo -ieq 'repo') {
             throw "Set owner and repo in release.json before publishing, or use -BinZip with a local archive."
         }
         foreach ($part in @($release.owner, $release.repo)) {
