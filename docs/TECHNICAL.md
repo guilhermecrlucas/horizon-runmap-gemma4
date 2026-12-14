@@ -1,8 +1,8 @@
 # How an expert cache changes single-user Gemma 4 inference
 
-**2026-12-13 UTC** · NVIDIA GeForce RTX 5070 (12,227 MiB, driver 610.88), Intel Core i7-14700, 20 cores / 28 threads, 63.77 GiB usable RAM, Windows 11 Professional 10.0.26300.9974. Horizon `75ae9ab` with Python 3.13.5 and PyTorch 2.11.0+cu128, automatic S. llama.cpp b13077 Windows CUDA 13.5. P uses -b/-ub 2048, -ncmoe 20 and -t/-tb 20. D uses -b/-ub 512, -ncmoe 16 and -t/-tb 28. Both use -ngl 99, -c 32768, -fa on, --load-mode none (mmap off) and one server slot.
+**2026-12-13 UTC** · NVIDIA GeForce RTX 5070 (12,227 MiB, driver 610.88), Intel Core i7-14700, 20 cores / 28 threads, 63.77 GiB usable RAM, Windows 11 Professional 10.0.26300.9974. Horizon ran with Python 3.13.5 and PyTorch 2.11.0+cu128. It automatically set S, the number of expert slots per layer kept in VRAM, to 58 for all measured requests. llama.cpp b13077 Windows CUDA 13.5. P uses -b/-ub 2048, -ncmoe 20 and -t/-tb 20. D uses -b/-ub 512, -ncmoe 16 and -t/-tb 28. Both use -ngl 99, -c 32768, -fa on, --load-mode none (mmap off) and one server slot.
 
-The log identifies the measured build as `75ae9ab` (source `678a4a6` after removing the ZIP from Git history). The Release uses rebuilt DLLs. The original measurements and binary hashes remain in the log.
+The timing log records build `75ae9ab`, made before this repository's history was rewritten for publication. Its source matches commit `6997378` here. The Release uses DLLs rebuilt from the same source and requalified (≤0.45% total-time change); the original binary hashes remain in the log. The separate requalification test used 56 slots per layer and five measured requests at each of 125, 4,096 and 32,000 input tokens, with 128 output tokens per request. The percentage is the largest absolute change in median total time across those three lengths.
 
 ## Start with the cost of one request
 
@@ -18,15 +18,17 @@ A mixture-of-experts model activates a subset of its feed-forward weights for ea
 
 The [device directory](../native/device_cache.cu) resolves all routes for a layer. It stamps hits before choosing the oldest remaining entries for misses. That ordering prevents an early miss from evicting a hit needed later by the same token. A fill kernel reads packed weights from pinned host storage through UVA. The [stream schedule](../native/graph_overlap.cu) lets shared work and the resident partition run before the compute stream waits for missing experts. The GPU handles routing and replacement without a per-token Python decision.
 
+The DP4A kernel in [fast.cu](../native/fast.cu) adapts `decode_dp4a.cu` from an external Horizon checkout (branch `perf/dp4a-9`, commit `8867af2838374a862a8e9452b26392fe7464c98d`).
+
 The captured decode step includes the model head and greedy token choice. The graph loop advances token state on the device. A request boundary synchronizes outstanding work before changing capacity. [CUDA VMM](../horizon_gemma4/vmm.py) reserves the address range, then maps backing pages. The session subtracts a reserve from the tighter of NVML free space and Windows local-budget headroom. It never unmaps live staging regions. Shrinking invalidates retired directory entries. Growing restores backing before making slots eligible again.
 
-S is a per-layer capacity. On a shared Windows desktop a new process can receive a different budget even on the same card. Read the logged S for each request. DXGI non-local usage can include mapped host storage. It should not be interpreted as bytes transferred or evidence of paging.
+On a shared Windows desktop a new process can receive a different budget even on the same card. Read the logged S for each request. DXGI non-local usage can include mapped host storage. It should not be interpreted as bytes transferred or evidence of paging.
 
 ## Why the prefill design changed
 
-The first comparison depended heavily on the llama.cpp settings. In R11 a sweep of batch size, CPU placement, thread count and mapping mode found a better long-prompt baseline. The apparent prefill advantage disappeared. That result changed the optimization target from a single token to a complete layer.
+The first comparison depended heavily on the llama.cpp settings. A sweep of batch size, CPU placement, thread count and mapping mode found a better long-prompt baseline. The apparent prefill advantage disappeared. That result changed the optimization target from a single token to a complete layer.
 
-In R12 the [native prefill](../native/prefill_native.cpp) began staging an expert bank once per layer across all prompt groups. Resident entries can be copied locally. Missing entries come from the host. The next layer's transfer overlaps the current layer's work, subject to stream dependencies. Contiguous staging lets the computation reuse ggml matrix kernels and flash attention. Restoring borrowed cache regions is part of the work. The [instrumented history](HISTORY.md#host-to-device-copies) separates explicit copies from estimates of total PCIe traffic.
+The revised [native prefill](../native/prefill_native.cpp) began staging an expert bank once per layer across all prompt groups. Resident entries can be copied locally. Missing entries come from the host. The next layer's transfer overlaps the current layer's work, subject to stream dependencies. Contiguous staging lets the computation reuse ggml matrix kernels and flash attention. Restoring borrowed cache regions is part of the work. The [instrumented history](HISTORY.md#host-to-device-copies) separates explicit copies from estimates of total PCIe traffic.
 
 Short prompts retain a shared path. Above 256 tokens the native path takes over. Intermediate prompts through 2048 tokens retain compatibility arithmetic after a candidate failed a length-specific quality check. Floating-point execution buffers derived from quantized weights remain distinct from original floating-point checkpoint values. Q8_0 in the quality test is a separate reference file.
 

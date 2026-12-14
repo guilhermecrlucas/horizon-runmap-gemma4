@@ -2,9 +2,9 @@
 
 On a GeForce RTX 5070 (12 GB), Horizon completes Gemma 4 26B-A4B responses **1.51–1.88× faster end to end** than the faster of two tuned llama.cpp b13077 profiles, with **1.69–1.99× higher decode throughput**, using the same UD-Q4_K_M GGUF. Time to first token is faster from 4k input tokens up (up to 1.41×) and slower on short prompts. Across three sealed suites, we found no statistically significant drop in top-1 agreement with Q8_0 compared with llama.cpp.
 
-Horizon caches MoE experts per layer in VRAM. A GPU-side LRU picks which experts to replace, and misses stream from pinned RAM while resident work runs. One CUDA graph covers the whole decode step. Long prompts stage each expert once per layer. Prefill kernels come from ggml/llama.cpp (MIT).
+A 26B mixture-of-experts model does not fit in 12 GB of VRAM. llama.cpp's usual answer (`--n-cpu-moe`) keeps part of the expert layers in system RAM and computes them on the CPU. Horizon keeps all computation on the GPU instead. It caches experts per layer in VRAM, picks evictions with a GPU-side LRU, streams missing experts from pinned RAM while other work runs, and executes each decode step as a single CUDA graph. The decode engine, expert cache, elastic VRAM management and prefill scheduler are Horizon's own; prefill reuses ggml's matrix and attention kernels (see [Credits](#credits-and-terms)).
 
-Medians for warm requests. P favors prefill and D favors decode. Each ratio uses the better unrounded llama.cpp median for that metric and prompt/output length. Above 1× favors Horizon.
+llama.cpp was tuned by sweeping its settings, which produced two profiles: P (best prompt processing) and D (best decode). Every speedup compares Horizon with whichever profile was faster for that cell. Medians of warm requests; above 1× favors Horizon.
 
 ### Total response time (s)
 
@@ -44,11 +44,9 @@ Medians for warm requests. P favors prefill and D favors decode. Each ratio uses
 
 ## Hardware and versions
 
-**2026-12-13 UTC** · NVIDIA GeForce RTX 5070 (12,227 MiB, driver 610.88), Intel Core i7-14700, 20 cores / 28 threads, 63.77 GiB usable RAM, Windows 11 Professional 10.0.26300.9974. Horizon `75ae9ab` with Python 3.13.5 and PyTorch 2.11.0+cu128, automatic S. llama.cpp b13077 Windows CUDA 13.5. P uses -b/-ub 2048, -ncmoe 20 and -t/-tb 20. D uses -b/-ub 512, -ncmoe 16 and -t/-tb 28. Both use -ngl 99, -c 32768, -fa on, --load-mode none (mmap off) and one server slot.
+**2026-12-13 UTC** · NVIDIA GeForce RTX 5070 (12,227 MiB, driver 610.88), Intel Core i7-14700, 20 cores / 28 threads, 63.77 GiB usable RAM, Windows 11 Professional 10.0.26300.9974. Horizon ran with Python 3.13.5 and PyTorch 2.11.0+cu128. It automatically set S, the number of expert slots per layer kept in VRAM, to 58 for all measured requests. llama.cpp b13077 Windows CUDA 13.5. P uses -b/-ub 2048, -ncmoe 20 and -t/-tb 20. D uses -b/-ub 512, -ncmoe 16 and -t/-tb 28. Both use -ngl 99, -c 32768, -fa on, --load-mode none (mmap off) and one server slot.
 
-The log identifies the measured build as `75ae9ab` (source `678a4a6` after removing the ZIP from Git history). The Release uses rebuilt DLLs. The original measurements and binary hashes remain in the log.
-
-With 125 input tokens and 128 outputs, Horizon's median TTFT was 0.347 s versus 0.276 s for P and 0.249 s for D. At 32,000 inputs, median total time was 8.544 s, 12.900 s and 18.594 s respectively. Horizon used S=58 across measured requests. A fresh Horizon CLI process took a median 66.803 s to first output across 3 starts, including model verification and warmup. OS file cache state was unknown.
+The timing log records build `75ae9ab`, made before this repository's history was rewritten for publication. Its source matches commit `6997378` here. The Release uses DLLs rebuilt from the same source and requalified (≤0.45% total-time change); the original binary hashes remain in the log.
 
 ## Methodology
 
@@ -59,6 +57,7 @@ Greedy, fixed output, EOG suppressed. Each length has two warmups, then ten meas
 ## Limits and requirements
 
 - **One measured GPU.** Windows 11 x64, one primary GeForce RTX 5070, 12 GB VRAM and **64 GB system RAM**. Other RTX sm_120 cards with at least 12 GB are experimental. Different SM counts can change bitwise results. Windows changes its available GPU budget between sessions.
+- **Startup takes about a minute per process** (model verification and warm-up; median 66.8 s over 3 starts). All timings above are for warm requests, and the llama.cpp timings also exclude loading.
 - Batch one, single-turn text, greedy only. No API server. Choose `--context 8192`, `16384` or `32768` (default). The formatted input and requested output must fit together. The preview does not implement the model's full context or multimodal features.
 - Python 3.13 x64 with the Windows `py` launcher, Microsoft Visual C++ Redistributable x64 and an NVIDIA driver compatible with the supplied CUDA 12.8 PyTorch wheel. The optional comparison uses the separate CUDA 13.5 build of llama.cpp. Allow space for the model, wheels, extracted binaries and logs. Close other large GPU workloads before starting.
 
@@ -78,7 +77,7 @@ $py = ".\.venv\Scripts\python.exe"
 
 **Fetch** obtains the pinned [Unsloth GGUF](https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF). Use `fetch --gguf ".\models\gemma-4-26B-A4B-it-UD-Q4_K_M.gguf"` to verify an existing copy by size and SHA-256. The default model record lives in `.cache`. Override it with `HORIZON_GGUF`. The binary and cache directories accept `HORIZON_BIN` and `HORIZON_CACHE`.
 
-**Selftest** checks template IDs, FP32 logit hashes over teacher-forced positions and the public 4096-token control. The expected values come from the frozen [input inventory](horizon_gemma4/data/ORIGINS.md). Use `selftest --full` for all probes. At the largest context it starts at automatic S, includes 17 and 40 when available and visits 50, 56 and 62 only up to that ceiling. Smaller contexts check automatic S and 17. Duplicate capacities run once. A skip reports free memory after the fixed arena. Add `--log outputs.jsonl` to inspect actual S and memory per request. A match concerns these probes only.
+**Selftest** checks template IDs, FP32 logit hashes over teacher-forced positions and the public 4096-token control. The expected values come from the frozen [input inventory](horizon_gemma4/data/ORIGINS.md). `selftest --full` checks several cache sizes up to the automatic maximum. Add `--log outputs.jsonl` to inspect actual S and memory per request. A match concerns these probes only.
 
 **Chat** accepts a prompt or stdin. The first token is selected by argmax. Subsequent tokens arrive in blocks of up to eight until EOG or the requested limit. The displayed TTFT starts after session startup and shape warmup. A fresh command includes both.
 
@@ -89,7 +88,7 @@ $py = ".\.venv\Scripts\python.exe"
 & $py -m horizon_gemma4.report outputs\requests.jsonl --out outputs\summary
 ~~~
 
-To rebuild the published tables without inference, run `& $py -m horizon_gemma4.report results\preview-v0.1\requests.jsonl --out outputs\replay`. Compare `table.md` and `manifest.json` with the tracked copies. The first line below the report heading gives the ranges used here and in the launch drafts. The report checks the full paired order and timing arithmetic. New timings will vary.
+To rebuild the published tables without inference, run `& $py -m horizon_gemma4.report results\preview-v0.1\requests.jsonl --out outputs\replay`. Compare `table.md` and `manifest.json` with the tracked copies. The first line below the report heading gives the ranges used here. The report checks the full paired order and timing arithmetic. New timings will vary.
 
 ## How it works
 
@@ -103,7 +102,7 @@ To rebuild the published tables without inference, run `& $py -m horizon_gemma4.
 
 ## Quality against Q8_0
 
-The sealed rc3 evaluation compares top-1 agreement at teacher-forced positions. Both columns use Q8_0 as reference. The last column gives the overall one-sided McNemar p-value for worse agreement by Horizon. The public timing run did not rerun these private suites.
+A held-out evaluation of the measured build compares top-1 agreement at teacher-forced positions. Both columns use Q8_0 as reference. The last column gives the overall one-sided McNemar p-value for worse agreement by Horizon. The public timing run did not rerun these private suites.
 
 | Suite | Positions | Horizon | llama.cpp Q4_K_M | Horizon-only / control-only matches | p |
 |:---|---:|---:|---:|---:|---:|
@@ -113,11 +112,11 @@ The sealed rc3 evaluation compares top-1 agreement at teacher-forced positions. 
 
 Horizon recovered **36/36 needles**. The tests measure agreement and retrieval on fixed inputs. They do not establish equal answer quality. The quality corpora are not redistributed.
 
-The [rc3 receipts](results/preview-v0.1/evidence.json) contain SHA-256 references for `accepted-r12-short-grade.json`, `accepted-r12-mid-grade.json`, `accepted-r12-long-grade.json`, `accepted-r12-needles-grade.json` and their raw observations, checked against `accepted-r12-policy-decision.json`.
+The [receipts](results/preview-v0.1/evidence.json) record SHA-256 hashes of every grading file and its raw observations.
 
 ## How this was built
 
-Horizon was designed and directed by Lucas Ribeiro. Most of the implementation was written by AI coding agents (OpenAI Codex), working in rounds against written specifications, with Claude used for analysis and planning. No change was accepted on an agent's word. Every round was gated by exact FP32 logit oracles (bitwise checks), paired statistical quality tests against a Q8_0 reference, paired timing comparisons, memory-policy checks and an independent review pass. The llama.cpp configuration was chosen by sweeping its settings. That sweep once erased this project's own prefill lead (round 11), before the layer-wise prefill recovered it (round 12). The protocol is described in [docs/TECHNICAL.md](docs/TECHNICAL.md).
+Horizon was designed and directed by Lucas Ribeiro. Most of the implementation was written by AI coding agents (OpenAI Codex), working from written specifications, with Claude used for analysis and planning. No change was accepted on an agent's word. Each development cycle required bitwise checks against exact FP32 logit oracles, paired statistical quality tests against a Q8_0 reference, paired timing comparisons, memory-policy checks and an independent review pass. Tuning llama.cpp erased Horizon's initial prefill lead on long prompts. Horizon regained it by staging experts one layer at a time. The protocol is described in [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
 ## FAQ
 
