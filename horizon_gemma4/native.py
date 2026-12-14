@@ -362,7 +362,7 @@ def install(stack, context, slots, fixed):
         def first(self, ids, fixed):
             m = self.model
             if getattr(self, "native_failed", False):
-                raise RuntimeError("recrie a sessão após a falha nativa")
+                raise RuntimeError("Recreate the session after the native failure")
             if not self.layer_enabled or len(ids) <= self.layer_threshold:
                 return super().first(ids, fixed)
             m.require_stream()
@@ -376,7 +376,7 @@ def install(stack, context, slots, fixed):
                 or (a.min() < 0)
                 or (a.max() >= 262144)
             ):
-                raise ValueError("IDs ou estado do prefill nativo")
+                raise ValueError("Invalid native prefill IDs or state")
             a = np.ascontiguousarray(a, dtype=np.int32)
             logits = torch.empty_like(m.head.out)
             self.native_plan.logits = logits._cdata
@@ -389,12 +389,12 @@ def install(stack, context, slots, fixed):
                 self.native_failed = True
 
                 def failed(*args, **kwargs):
-                    raise RuntimeError("sessão invalidada pela falha de prefill nativo")
+                    raise RuntimeError("Native prefill failure invalidated the session")
 
                 for name in ("reset", "step", "launch", "collect", "require_stream"):
                     setattr(m, name, failed)
                 raise RuntimeError(
-                    f"prefill nativo {rc}: {self.plan_error.value.decode(errors='replace')}"
+                    f"Native prefill error {rc}: {self.plan_error.value.decode(errors='replace')}"
                 )
             self.expert_fetch_bytes = self.native_plan.fetch_bytes
             self.expert_restore_bytes = self.native_plan.restore_bytes

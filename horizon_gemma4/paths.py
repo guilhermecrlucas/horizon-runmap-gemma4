@@ -27,7 +27,7 @@ def digest(path):
 
 def verify_model(path):
     if path.stat().st_size != SIZE or digest(path) != SHA:
-        raise ValueError(f"GGUF inválido. Esperados {SIZE} bytes e SHA-256 {SHA}")
+        raise ValueError(f"Invalid GGUF. Expected {SIZE} bytes and SHA-256 {SHA}")
 
 
 def fetch(gguf):
@@ -50,17 +50,17 @@ def model_path():
         return Path(os.environ["HORIZON_GGUF"]).resolve()
     record = CACHE / "model.json"
     if not record.exists():
-        raise ValueError("Execute fetch ou forneça --gguf.")
+        raise ValueError("Run fetch or specify --gguf.")
     return Path(json.loads(record.read_bytes())["path"])
 
 
 def check_native():
     manifest = json.loads(MANIFEST.read_bytes())
     if manifest["schema"] != 1 or not manifest["dlls"]:
-        raise ValueError("Manifesto inválido")
+        raise ValueError("Invalid manifest")
     for name, row in manifest["dlls"].items():
         if digest(BIN / name) != row["sha256"]:
-            raise ValueError(f"SHA-256 divergente em {name}")
+            raise ValueError(f"SHA-256 mismatch for {name}")
     return digest(MANIFEST)
 
 

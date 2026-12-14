@@ -23,7 +23,7 @@ def check_chat(model):
                 (i for i, (a, b) in enumerate(zip(actual, row["ids"])) if a != b),
                 min(len(actual), len(row["ids"])),
             )
-            raise ValueError(f"Tokenização divergente em {row['id']}, posição {i}")
+            raise ValueError(f"Tokenization mismatch for {row['id']} at position {i}")
     return True
 
 
@@ -43,7 +43,7 @@ def exercise(session, rows, host, log, quick):
         if c < 32768 and row["suite"] == "short":
             continue
         if len(ids) != n + 127 or token_digest(ids) != row["input"]:
-            raise ValueError(f"Entrada divergente em {name}")
+            raise ValueError(f"Input mismatch for {name}")
         if row["suite"] != "short":
             warm(session, n)
         with measure(session, n, qualify=True) as stats:
@@ -58,9 +58,9 @@ def exercise(session, rows, host, log, quick):
                 ),
                 0,
             )
-            raise ValueError(f"Divergência em C={c} S={s} {name} posição {n - 1 + pos}")
+            raise ValueError(f"Mismatch at C={c} S={s} {name}, position {n - 1 + pos}")
         if row["suite"] == "short" and result["sha256"] != row["zero_slot_sha256"]:
-            raise ValueError(f"Divergência contra controle S=0 em {name}")
+            raise ValueError(f"Mismatch against the S=0 control for {name}")
         if row["suite"] == "cross":
             session.model.reset()
             with measure(session, n, qualify=True) as stats:
@@ -69,10 +69,10 @@ def exercise(session, rows, host, log, quick):
             emit(log, dict(phase="public", context=c, first_token=first, **stats))
             if first != 1558:
                 raise ValueError(
-                    f"Divergência em C={c} S={s} {name}, primeiro token {first}, esperado 1558"
+                    f"Mismatch at C={c} S={s} {name}, first token {first}, expected 1558"
                 )
     print(
-        f"C={c} S={s} | {time.perf_counter() - start:.2f} s após carga | público 4096 → 1558", flush=True
+        f"C={c} S={s} | {time.perf_counter() - start:.2f} s after loading | public 4096 → 1558", flush=True
     )
 
 
@@ -80,7 +80,7 @@ def run(model, full, log):
     check_chat(model)
     rows = read("oracle")
     if len(rows) != 17 or len({r["id"] for r in rows}) != 17:
-        raise ValueError("Oráculo incompleto")
+        raise ValueError("Incomplete oracle")
     host = torch.empty((128, 262144), dtype=torch.float32, pin_memory=True)
     for c in ((32768, 8192, 16384) if full else (32768,)):
         with ExitStack() as stack:
@@ -91,7 +91,7 @@ def run(model, full, log):
             emit(log, dict(schema=2, phase="matrix", context=c, automatic=automatic, free_mib=free))
             for s in (matrix(c, automatic) if full else [automatic]):
                 if s > session.slots:
-                    print(f"pulado: VRAM livre insuficiente para S={s} ({free} MiB livres)", flush=True)
+                    print(f"Skipped: insufficient free VRAM for S={s} ({free} MiB free)", flush=True)
                     emit(log, dict(schema=2, phase="skip", context=c, slots=s, free_mib=free))
                     continue
                 if s < automatic:
@@ -100,4 +100,4 @@ def run(model, full, log):
                     session.change_capacity(s)
                 exercise(session, rows, host, log, not full)
         del session
-    print("IDÊNTICO À REFERÊNCIA")
+    print("EXACT MATCH WITH REFERENCE")

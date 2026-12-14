@@ -33,7 +33,7 @@ class Session:
             self.open_elastic(outer)
             return
         if not 17 <= slots <= 63:
-            raise ValueError("S deve estar entre 17 e 63")
+            raise ValueError("S must be between 17 and 63")
         self.open(slots)
         self.prime()
         self.shared_ready = self.monitor.read()["nonlocal_usage"]
@@ -56,7 +56,7 @@ class Session:
             or warm["headroom_min"] < self.margin
             or warm["nonlocal_peak"] > before_prime["nonlocal_usage"]
         ):
-            raise MemoryError("aquecimento fora da política de memória")
+            raise MemoryError("Warmup violated the memory policy")
         self.shared_ready = ready["nonlocal_usage"]
         self.free_goal = max(500 * MIB, ready["nvml_free"] - 96 * MIB)
         self.budget_goal = max(self.margin, ready["local_budget"] - ready["local_usage"] - 96 * MIB)
@@ -108,7 +108,7 @@ class Session:
                 target = s
                 break
         if target is None:
-            raise MemoryError("pressão acima da capacidade de redução física")
+            raise MemoryError("Memory pressure exceeds the amount of physical memory that can be released")
         self.change_capacity(target)
         if target != current:
             observed = self.monitor.read()
@@ -117,7 +117,7 @@ class Session:
                 or observed["local_usage"] > observed["local_budget"] - self.margin
                 or observed["nonlocal_usage"] > self.shared_ready
             ):
-                raise MemoryError("margem insuficiente após redimensionamento físico")
+                raise MemoryError("Insufficient headroom after resizing physical memory")
 
     def change_capacity(self, target):
         import time
@@ -125,13 +125,13 @@ class Session:
         MIN_SLOTS = 17
         current = self.slots
         if self.bank is None or not MIN_SLOTS <= target <= self.bank.ceiling:
-            raise ValueError("capacidade fora da reserva")
+            raise ValueError("Capacity outside the reserved range")
         if target == current:
             return
         state = self.monitor.read()
         released = self.bank.unmapped_bytes(current)
         if self.model.pending_stop is not None:
-            raise RuntimeError("colete o pedido antes de mudar S")
+            raise RuntimeError("Collect the pending request before changing S")
         start = time.perf_counter()
         try:
             self.model.stream.synchronize()

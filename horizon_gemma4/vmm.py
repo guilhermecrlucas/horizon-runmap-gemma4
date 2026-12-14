@@ -103,7 +103,7 @@ class Reservation:
             check(self.cuda.cuMemAddressFree(self.base, self.size), "free address")
             self.closed = True
         if errors:
-            raise RuntimeError("falha ao encerrar a reserva CUDA") from errors[0]
+            raise RuntimeError("Failed to release the CUDA reservation") from errors[0]
 
 
 class CacheBank:
@@ -117,7 +117,7 @@ class CacheBank:
         required = self.fixed + minimum * self.unit + (640 + 500) * 2**20
         if free < required:
             raise MemoryError(
-                f"VRAM livre insuficiente para S={minimum}: medidos {free / 2**20:.0f} MiB, necessários pelo menos {required / 2**20:.0f} MiB"
+                f"Insufficient free VRAM for S={minimum}: {free / 2**20:.0f} MiB available, at least {required / 2**20:.0f} MiB required"
             )
         self.vm = Reservation(self.fixed + maximum * self.unit)
         self.variable = {}
@@ -142,7 +142,7 @@ class CacheBank:
             self.ceiling = min(maximum, (available - reserve) // self.unit)
             if self.ceiling < minimum:
                 raise MemoryError(
-                    f"VRAM livre insuficiente após arena fixa: NVML {self.after_fixed['nvml_free'] / 2**20:.0f} MiB, necessários {(reserve + minimum * self.unit) / 2**20 + 500:.0f} MiB, orçamento útil {available / 2**20:.0f} MiB, S={self.ceiling} < 17"
+                    f"Insufficient free VRAM after fixed arena allocation: NVML {self.after_fixed['nvml_free'] / 2**20:.0f} MiB, required {(reserve + minimum * self.unit) / 2**20 + 500:.0f} MiB, usable budget {available / 2**20:.0f} MiB, S={self.ceiling} < 17"
                 )
             self.active = self.ceiling
             end = vm.up(self.fixed + self.unit * self.ceiling)

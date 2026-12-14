@@ -26,7 +26,7 @@ def panel(index, warmups, repeats):
             for domain in DOMAINS[index]:
                 row = inputs[domain, n]
                 if token_digest(row["ids"]) != row["sha256"] or len(row["ids"]) != n:
-                    raise ValueError("Corpus divergente")
+                    raise ValueError("Corpus mismatch")
                 yield (
                     row["ids"],
                     dict(
@@ -66,7 +66,7 @@ def horizon(index, warmups, repeats, output, *, jobs=None):
             with measure(session, len(ids)) as stats:
                 result = generate(session.pre, ids, host[:limit])
             if len(result["tokens"]) != limit:
-                raise ValueError("Decode incompleto")
+                raise ValueError("Incomplete decode")
             emit(
                 log,
                 {
@@ -91,12 +91,12 @@ def table(output, expected):
         row = json.loads(line)
         key = row["engine"], row["domain"], row["n"], row["iteration"]
         if key in seen:
-            raise ValueError(f"Pedido duplicado {key}")
+            raise ValueError(f"Duplicate request {key}")
         seen.add(key)
         if not row["warmup"]:
             cells[row["n"], row["engine"]].append(row)
     if len(cells) != 15 or any(len(rows) != 4 * expected for rows in cells.values()):
-        raise ValueError("Matriz incompleta")
+        raise ValueError("Incomplete benchmark matrix")
     lines = ["tokens engine          N   TTFT_s  decode_tok/s   total_s"]
     for (n, arm), rows in sorted(cells.items()):
         a, b, c = (mean(r[k] for r in rows) for k in ("ttft_s", "decode_tps", "total_s"))
@@ -107,8 +107,8 @@ def table(output, expected):
 def run(args):
     output = args.output.resolve()
     if output.exists():
-        raise ValueError("Escolha um arquivo de saída novo")
-    print("Aviso: o número ideal de threads depende da CPU.", file=sys.stderr)
+        raise ValueError("Choose a new output file")
+    print("Warning: the optimal thread count depends on the CPU.", file=sys.stderr)
     model = model_path()
     verify_model(model)
     check_native()

@@ -25,7 +25,7 @@ HTTP = build_opener(ProxyHandler({}))
 def extract(archive, runtime, folder):
     for path, expected in [(archive, LLAMA_SHA), (runtime or archive.with_name(CUDA_ZIP), CUDA_SHA)]:
         if digest(path) != expected:
-            raise ValueError(f"SHA-256 divergente em {path.name}")
+            raise ValueError(f"SHA-256 mismatch for {path.name}")
         with zipfile.ZipFile(path) as z:
             z.extractall(folder)
     return Path(folder) / "llama-server.exe"
@@ -132,7 +132,7 @@ def server(exe, model, config, log):
                     pass
                 time.sleep(0.5)
             else:
-                raise RuntimeError(f"Servidor indisponível. Consulte {log}")
+                raise RuntimeError(f"Server unavailable. See {log}")
             counter = NonLocal(proc.pid)
             nv.nvmlInit()
             try:
@@ -193,7 +193,7 @@ def request(url, ids, pid, counter, gpu, limit=128):
         or t["prompt_n"] != len(ids)
         or t.get("cache_n", 0) != 0
     ):
-        raise RuntimeError(f"Pedido divergente. Esperado {len(ids)}+{limit} sem cache, recebido {t}")
+        raise RuntimeError(f"Request mismatch. Expected {len(ids)}+{limit} without caching, got {t}")
     ttft = t["prompt_ms"] / 1000
     decode = t["predicted_ms"] / 1000
     return dict(

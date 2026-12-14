@@ -22,7 +22,7 @@ class Monitor:
             self.dll.dxgi_close.argtypes = []
             self.dll.dxgi_close.restype = None
         if self.dll.dxgi_init():
-            raise RuntimeError("DXGI RTX indisponível")
+            raise RuntimeError("DXGI is unavailable for the RTX GPU")
         nv.nvmlInit()
         self.gpu = nv.nvmlDeviceGetHandleByIndex(0)
 

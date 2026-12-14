@@ -17,5 +17,5 @@ def read(name):
     path = DATA / (name + ".json.gz")
     expected = json.loads((DATA / "hashes.json").read_bytes())[name]
     if digest(path) != expected:
-        raise ValueError(f"SHA-256 divergente em {path.name}")
+        raise ValueError(f"SHA-256 mismatch for {path.name}")
     return json.loads(gzip.decompress(path.read_bytes()))

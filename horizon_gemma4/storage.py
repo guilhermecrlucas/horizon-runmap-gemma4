@@ -68,7 +68,7 @@ def packed_storage(slots, capacity, *, workspace_bytes=0, external=None):
     else:
         bank, area = (external.packed, external.workspace)
         if bank.numel() != size or area.numel() != workspace_bytes:
-            raise ValueError("geometria da reserva virtual")
+            raise ValueError("Invalid virtual reservation geometry")
     offset = 0
 
     def take(shape, dtype):

@@ -42,7 +42,7 @@ def measure(session, n, *, qualify=False):
         and not stats["spill"]
     )
     if not qualify and not stats["within_budget"]:
-        raise RuntimeError(f"Pedido fora da política de memória. {stats}")
+        raise RuntimeError(f"Request violated the memory policy. {stats}")
     if session.auto:
         session.boundary(mem["nonlocal_peak"], mem["headroom_min"], mem["free_min"])
 

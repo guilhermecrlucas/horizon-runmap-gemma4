@@ -15,7 +15,7 @@ from horizon_gemma4.text import Tokenizer
 
 class PreviewTests(unittest.TestCase):
     def test_hardware(self):
-        self.assertEqual(classify("NVIDIA GeForce RTX 5070", (12, 0), 12226 << 20), "certificada")
+        self.assertEqual(classify("NVIDIA GeForce RTX 5070", (12, 0), 12226 << 20), "certified")
         self.assertEqual(classify("NVIDIA GeForce RTX 5090", (12, 0), 32 << 30), "experimental")
         for name, sm, gb in [("RTX 5070", (12, 0), 8), ("RTX 4090", (8, 9), 24), ("Other", (12, 0), 24)]:
             with self.assertRaises(ValueError):
@@ -28,10 +28,10 @@ class PreviewTests(unittest.TestCase):
 
     def test_utf8_across_blocks(self):
         t = Tokenizer.__new__(Tokenizer)
-        t.tokens = ["<0xF0>", "<eos>", "<0x9F>", "<0x8C>", "<0xB1>", "▁é"]
+        t.tokens = ["<0xF0>", "<eos>", "<0x9F>", "<0x8C>", "<0xB1>", "▁\u00e9"]
         stream = t.stream()
         self.assertEqual(stream([0, 2]), "")
-        self.assertEqual(stream([3, 4, 5, 1], True), "🌱 é")
+        self.assertEqual(stream([3, 4, 5, 1], True), "🌱 \u00e9")
 
     def test_download_publication(self):
         with (

@@ -10,12 +10,12 @@ def emit(log, row):
 
 def candidate(stack, context, slots, fixed):
     if not 17 <= slots <= 63:
-        raise ValueError(f"S={slots} fora do intervalo 17–63")
+        raise ValueError(f"S={slots} is outside the range 17-63")
     from .native import install as create
 
     model, pre = create(stack, context, slots, fixed)
     if not pre.layer_enabled or pre.group_size != 2048 or pre.borrowed_bytes != 1817293824:
-        raise ValueError("Geometria de staging inválida")
+        raise ValueError("Invalid staging geometry")
     return model, pre
 
 

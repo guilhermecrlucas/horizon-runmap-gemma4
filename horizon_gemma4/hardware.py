@@ -11,34 +11,34 @@ import pynvml as nv
 def classify(name, capability, size):
     if "RTX" not in name or tuple(capability) != (12, 0) or size < 12_000_000_000:
         raise ValueError(
-            f"É necessária uma RTX sm_120 de pelo menos 12 GB. Detectada {name}, {capability}, {size / 1e9:.2f} GB"
+            f"An sm_120 RTX GPU with at least 12 GB is required. Detected {name}, {capability}, {size / 1e9:.2f} GB"
         )
-    return "certificada" if name == "NVIDIA GeForce RTX 5070" else "experimental"
+    return "certified" if name == "NVIDIA GeForce RTX 5070" else "experimental"
 
 
 def check():
     import torch
 
     if not torch.cuda.is_available():
-        raise RuntimeError("CUDA indisponível. É necessária uma RTX sm_120 de pelo menos 12 GB.")
+        raise RuntimeError("CUDA is unavailable. An sm_120 RTX GPU with at least 12 GB is required.")
     props = torch.cuda.get_device_properties(0)
     status = classify(props.name, (props.major, props.minor), props.total_memory)
     nv.nvmlInit()
     try:
         device = nv.nvmlDeviceGetHandleByIndex(0)
         if nv.nvmlDeviceGetName(device) != props.name:
-            raise RuntimeError("CUDA e NVML precisam usar a mesma GPU primária")
+            raise RuntimeError("CUDA and NVML must use the same primary GPU")
         free = nv.nvmlDeviceGetMemoryInfo(device).free
     finally:
         nv.nvmlShutdown()
     if status == "experimental":
         print(
-            "Aviso experimental. Outro número de SMs pode mudar a numérica bit a bit. Execute selftest.",
+            "Experimental GPU. A different SM count may affect bitwise results. Run selftest.",
             file=sys.stderr,
         )
     if psutil.virtual_memory().total < 60 * 2**30:
         print(
-            "Aviso de RAM insuficiente. Pico observado na RTX 5070 de referência de 41,4 GiB de RSS.",
+            "Warning: insufficient RAM. Peak RSS on the reference RTX 5070 system was 41.4 GiB.",
             file=sys.stderr,
         )
     print(f"{props.name} ({status})", file=sys.stderr)
