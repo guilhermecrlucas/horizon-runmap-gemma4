@@ -1,4 +1,4 @@
-"""Horizon Gemma 4 technical preview."""
+"""Horizon RunMap for Gemma 4 26B-A4B. Windows technical preview."""
 
 import argparse
 import os

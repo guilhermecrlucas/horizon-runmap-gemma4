@@ -16,7 +16,7 @@ Sources are `b13077-selection-v2.json`, `closing.json`, `accepted-r12-policy-dec
 
 ## Host-to-device copies
 
-For the same 32,000-token input, CUPTI recorded **11.6 GB** of explicit host-to-device copies on the first integrated Horizon path and **133.8 GB** on the instrumented llama.cpp b13077 profile build. The accepted Horizon candidate recorded **11.549 GB**. Decimal GB. The first value belongs to an intermediate build.
+For the same 32,000-token input, CUPTI recorded **11.6 GB** of explicit host-to-device copies on the first integrated Horizon RunMap path and **133.8 GB** on the instrumented llama.cpp b13077 profile build. The accepted Horizon candidate recorded **11.549 GB**. Decimal GB. The first value belongs to an intermediate build.
 
 These are prefill copy events. They do not count every PCIe transaction, reads through mapped memory or all host traffic. They cannot establish a bandwidth figure. The public kit does not run CUPTI.
 

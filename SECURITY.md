@@ -1,6 +1,6 @@
 # Security policy
 
-We support `preview-v0.1`. The preview runs locally. The optional comparison server listens only on loopback.
+We support Horizon RunMap `preview-v0.1`. The preview runs locally. The optional comparison server listens only on loopback.
 
 ## Reporting a vulnerability
 

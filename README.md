@@ -1,6 +1,6 @@
-# Horizon · Gemma 4 26B-A4B on a 12 GB GPU (Windows technical preview)
+# Horizon RunMap · Gemma 4 26B-A4B on a 12 GB GPU (Windows technical preview)
 
-On a GeForce RTX 5070 (12 GB), Horizon completes Gemma 4 26B-A4B responses **1.51–1.88× faster end to end** than the faster of two tuned llama.cpp b13077 profiles, with **1.69–1.99× higher decode throughput**, using the same UD-Q4_K_M GGUF. Time to first token is faster from 4k input tokens up (up to 1.41×) and slower on short prompts. Across three sealed suites, we found no statistically significant drop in top-1 agreement with Q8_0 compared with llama.cpp.
+On a GeForce RTX 5070 (12 GB), Horizon RunMap (Horizon for short) completes Gemma 4 26B-A4B responses **1.51–1.88× faster end to end** than the faster of two tuned llama.cpp b13077 profiles, with **1.69–1.99× higher decode throughput**, using the same UD-Q4_K_M GGUF. Time to first token is faster from 4k input tokens up (up to 1.41×) and slower on short prompts. Across three held-out suites, we found no statistically significant drop in top-1 agreement with Q8_0 compared with llama.cpp.
 
 A 26B mixture-of-experts model does not fit in 12 GB of VRAM. llama.cpp's usual answer (`--n-cpu-moe`) keeps part of the expert layers in system RAM and computes them on the CPU. Horizon keeps all computation on the GPU instead. It caches experts per layer in VRAM, picks evictions with a GPU-side LRU, streams missing experts from pinned RAM while other work runs, and executes each decode step as a single CUDA graph. The decode engine, expert cache, elastic VRAM management and prefill scheduler are Horizon's own; prefill reuses ggml's matrix and attention kernels (see [Credits](#credits-and-terms)).
 
@@ -114,9 +114,14 @@ Horizon recovered **36/36 needles**. The tests measure agreement and retrieval o
 
 The [receipts](results/preview-v0.1/evidence.json) record SHA-256 hashes of every grading file and its raw observations.
 
+## Earlier work
+
+Horizon RunMap started on OLMoE-1B-7B, where it was compared with llama.cpp on speed, memory and agreement with BF16:
+[architecture](https://huggingface.co/blog/Zaptrapper/horizon-runmap-moe-inference) · [quality study](https://huggingface.co/blog/Zaptrapper/horizon-runmap-reaches-9512-bf16-choice).
+
 ## How this was built
 
-Horizon was designed and directed by Lucas Ribeiro. Most of the implementation was written by AI coding agents (OpenAI Codex), working from written specifications, with Claude used for analysis and planning. No change was accepted on an agent's word. Each development cycle required bitwise checks against exact FP32 logit oracles, paired statistical quality tests against a Q8_0 reference, paired timing comparisons, memory-policy checks and an independent review pass. Tuning llama.cpp erased Horizon's initial prefill lead on long prompts. Horizon regained it by staging experts one layer at a time. The protocol is described in [docs/TECHNICAL.md](docs/TECHNICAL.md).
+Horizon RunMap was designed and directed by Lucas Ribeiro. Most of the implementation was written by AI coding agents (OpenAI Codex), working from written specifications, with Claude used for analysis and planning. No change was accepted on an agent's word. Each development cycle required bitwise checks against exact FP32 logit oracles, paired statistical quality tests against a Q8_0 reference, paired timing comparisons, memory-policy checks and an independent review pass. Tuning llama.cpp erased Horizon's initial prefill lead on long prompts. Horizon regained it by staging experts one layer at a time. The protocol is described in [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
 ## FAQ
 

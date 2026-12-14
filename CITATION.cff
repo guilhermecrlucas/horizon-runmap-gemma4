@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software in your research, please cite it as follows."
-title: "Horizon: Gemma 4 26B-A4B technical preview"
+title: "Horizon RunMap: Gemma 4 26B-A4B technical preview"
 authors:
   - family-names: Ribeiro
     given-names: Lucas
