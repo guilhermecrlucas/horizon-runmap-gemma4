@@ -152,7 +152,7 @@ def install(stack, context, slots, fixed):
     reserved = []
 
     class NativePrefill(parent):
-        layer_threshold = 256
+        layer_threshold = 159  # Inclusive short path. Native starts at 160.
         long_workspace_mib = 448
 
         def warmup(self):

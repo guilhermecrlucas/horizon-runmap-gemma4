@@ -26,7 +26,7 @@ class ArenaPrefill(ContextPrefill):
         else:
             if storage.dtype != torch.uint8 or storage.numel() != phase_mib * 2**20 + 512:
                 raise ValueError("fixed prefill workspace size")
-            if not self.layer_enabled or self.layer_threshold != 256:
+            if not self.layer_enabled or self.layer_threshold != 159:
                 raise ValueError("unexpected short bucket for fixed prefill workspace")
             warm_lengths = (125, 256)
         self.workspace_bank = storage[512 : 512 + phase_mib * 2**20]
