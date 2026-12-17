@@ -1,6 +1,7 @@
 """Session-owned mapped allocations. Host addresses serve DMA, device aliases serve UVA."""
 
 import ctypes as C
+import os
 import weakref
 from dataclasses import dataclass
 from math import prod
@@ -54,6 +55,10 @@ class Plane:
 
 class HostBank:
     def __init__(self, cuda, synchronize, trace=None):
+        blocks = os.environ.get("HORIZON_GATE_UP_BLOCKS", "30")
+        if blocks not in ("1", "30"):
+            raise ValueError("HORIZON_GATE_UP_BLOCKS must be 1 or 30")
+        self.gate_up_blocks = int(blocks)
         self.trace = trace
         self.cuda, self.synchronize = cuda, synchronize
         self.regions = []
@@ -68,8 +73,16 @@ class HostBank:
     def allocate(self, specs):
         if self.closed or self.regions:
             raise RuntimeError("Host bank already used")
+        # Preserve allocation order by kind even when the layer specs interleave.
+        by_kind = {}
+        for key, name, shape in specs:
+            by_kind.setdefault(key, []).append((name, shape))
         groups = {}
-        for group, name, shape in specs:
+        for group, name, shape in (
+            ((key, name) if self.gate_up_blocks == 30 and name.endswith(".ffn_gate_up_exps.weight")
+             else key, name, shape)
+            for key, items in by_kind.items() for name, shape in items
+        ):
             if not shape or min(shape) < 1 or name in self.planes:
                 raise ValueError("Invalid host plane")
             index, offset = groups.get(group, (len(groups), 0))
