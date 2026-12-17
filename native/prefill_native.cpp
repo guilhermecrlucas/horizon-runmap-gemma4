@@ -228,10 +228,12 @@ void plan_tables(NativePlan &p,int n) {
         for(int e=0;e<128;e++) {
             int slot=p.saved_directory[i*128+e];
             if(slot< -1 || slot>=l.slots)throw std::runtime_error("invalid slot directory");
-            p.host_directory[i*128+e]=l.borrowed?-1:slot;
+            // Workspace reservations consume a prefix of each expert plane.
+            // A slot is usable only when both of its planes are outside that prefix.
+            const bool missing=slot<l.overwritten_slots;
+            p.host_directory[i*128+e]=missing?-1:slot;
             for(int j=0;j<2;j++) {
                 int bytes=j?down_bytes(l):gate_bytes;
-                bool missing=l.borrowed || slot<0;
                 auto addr=missing?p.stages[((i%2)*2+j)*128+e]:uintptr_t(l.gpu[j])+size_t(slot)*bytes;
                 if(active && active->stock)addr=p.stages[((i%2)*2+j)*128]+size_t(e)*bytes;
 #ifdef PREFILL_SHORT_MAP
@@ -239,7 +241,6 @@ void plan_tables(NativePlan &p,int n) {
 #endif
                 p.host_table[(i*2+j)*128+e]=addr;
                 if(missing && !mapped_short(n))p.fetch_bytes+=bytes;
-                if(l.borrowed && slot>=0)p.restore_bytes+=bytes;
             }
         }
     }
@@ -375,10 +376,15 @@ API int prefill_request(NativePlan *plan,const int *ids,int n,bool fixed,char *e
         tensor(p.token_pos).fill_(n);
         for(int i=0;i<30;i++) {
             auto &l=p.layers[i];
-            if(l.borrowed)checked(p.fn.restore(p.saved_directory+i*128,l.host[0],l.host[1],
-                        l.gpu[0],l.gpu[1],l.slots,0,down_bytes(l),p.compute),"restore cache");
+            const int overwritten=std::min(l.slots,l.overwritten_slots);
+            if(overwritten) {
+                // Decode refills these slots from immutable host weights on demand.
+                auto state=tensor(l.state);
+                state.narrow(0,0,overwritten).fill_(-1);
+                state.narrow(0,128,overwritten).zero_();
+            }
         }
-        checked(cudaStreamSynchronize(p.compute),"restore complete");
+        checked(cudaStreamSynchronize(p.compute),"cache invalidation complete");
         return 0;
     } catch(const std::exception &e) {
         const auto transfer_status=cudaStreamSynchronize(p.transfer);

@@ -16,7 +16,7 @@ struct Layer {
     Handle key, value, saved, state;
     void *host[2], *gpu[2];
     cudaEvent_t fetched, finished;
-    int slots, borrowed, down_type;
+    int slots, overwritten_slots, down_type;
 };
 struct Functions {
     int (*matrix)(void *,void *,void *,void *,void *,int,int,int,int,int);
