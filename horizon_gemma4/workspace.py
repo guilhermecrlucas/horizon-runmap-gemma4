@@ -76,7 +76,7 @@ class ArenaPrefill(ContextPrefill):
         m.reset()
         for p, saved in zip(m.pools, self.saved, strict=True):
             for device, host in zip(p.gpu, p.host, strict=True):
-                device[: p.capacity].copy_(host[: p.capacity], non_blocking=True)
+                host.upload(device, p.capacity)
             p.state.zero_()
             p.state[:128].fill_(-1)
             identity = torch.arange(p.capacity, dtype=torch.int32, device="cuda")

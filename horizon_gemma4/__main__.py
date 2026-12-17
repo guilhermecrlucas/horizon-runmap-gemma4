@@ -14,7 +14,6 @@ from .paths import (
     check_native,
     fetch,
     model_path,
-    verify_model,
 )
 
 
@@ -67,6 +66,9 @@ def validate(n, limit, context):
 
 
 def main():
+    from .ram import current
+
+    trace = current()
     sys.stdout.reconfigure(encoding="utf-8")
     args = parser().parse_args()
     if args.command == "fetch":
@@ -93,7 +95,7 @@ def main():
     check()
     manifest = check_native()
     model = model_path()
-    verify_model(model)
+    trace.mark("dependencies_initialized")
     commit = (BIN / "commit.txt").read_text().strip() if (BIN / "commit.txt").exists() else "UNKNOWN"
     from .composition import emit
 
@@ -131,13 +133,17 @@ def main():
         if not prompt.strip():
             raise ValueError("Provide a prompt.")
         t = Tokenizer(model)
+        trace.mark("tokenizer_ready")
         ids = t.chat(prompt)
         validate(len(ids), args.max_tokens, args.context)
         from .requests import chat
         from .session import Session
 
+        decode = t.stream()
+        del t
+        trace.mark("encoder_released")
         session = Session(stack, args.context, False, log)
-        result = chat(session, ids, args.max_tokens, t)
+        result = chat(session, ids, args.max_tokens, decode)
         emit(log, dict(phase="request", **result))
 
 

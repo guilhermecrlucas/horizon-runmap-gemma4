@@ -1,16 +1,14 @@
-"""Text-only Gemma 4, one causal token per step, no routed weights retained across steps."""
+"""Text-only Gemma 4 with a session-owned, mapped host weight bank."""
 
 import ctypes as C
 import math
 import operator
 
-import numpy as np
 import torch
 import torch.nn.functional as F
 from gguf import GGMLQuantizationType as Q
-from gguf import GGUFReader
 
-from .packing import MODEL, OUT, pack
+from .packing import OUT, pack
 
 cuda = C.CDLL("cudart64_12.dll")
 dll = C.CDLL(str(OUT / "unpack.dll"))
@@ -34,12 +32,6 @@ def unpack(address, q, shape):
         )
     )
     return result
-
-
-def pinned(data):
-    buf = torch.empty(data.shape, dtype=torch.uint8, pin_memory=True)
-    np.copyto(buf.numpy(), data)
-    return buf
 
 
 def act_q8(x, block=32):
@@ -70,60 +62,10 @@ class Decoder:
         self.capacity = max_context
         self.layers = [{} for _ in range(30)]
         self.raw = []
-        self.host = ptr()
-        self.mapped = ptr()
+        self.closed = False
         self.kv = []
         self.stream = torch.cuda.current_stream()
-        reader = GGUFReader(str(MODEL))
-        for t in reader.tensors:
-            if t.name.startswith("blk."):
-                _, layer, name = t.name.split(".", 2)
-                target = self.layers[int(layer)]
-            else:
-                name, target = (t.name, self.__dict__)
-            key = name.removesuffix(".weight")
-            if name == "ffn_gate_up_exps.weight":
-                assert t.tensor_type == Q.Q4_K
-                target[key] = pinned(t.data)
-            elif name == "ffn_down_exps.weight":
-                target["down_type"] = t.tensor_type
-                target[key] = pinned(t.data)
-            elif name == "token_embd.weight":
-                assert t.tensor_type == Q.Q8_0
-                self.embed_stride = t.data.strides[0]
-                check(cuda.cudaHostAlloc(C.byref(self.host), t.data.nbytes, 2))
-                C.memmove(self.host, t.data.ctypes.data, t.data.nbytes)
-                check(cuda.cudaHostGetDevicePointer(C.byref(self.mapped), self.host, 0))
-                if dense_factory:
-                    self.head = dense_factory(t.data, (262144, 2816))
-                else:
-                    self.head_raw = torch.from_numpy(t.data.copy()).cuda()
-                    self.head = unpack(self.head_raw.data_ptr(), Q.Q8_0, (262144, 2816))
-            elif t.tensor_type == Q.Q8_0 or key == "ffn_gate_inp" or "norm" in key:
-                perm = None
-                if "norm" in key:
-                    perm = np.argsort(abs(t.data), kind="stable")
-                    data = pack(t.data[perm], Q.Q8_0)
-                else:
-                    data = t.data if t.tensor_type == Q.Q8_0 else pack(t.data, Q.Q8_0)
-                if dense_factory and len(t.shape) == 2 and (key != "ffn_gate_inp"):
-                    target[key] = dense_factory(data, tuple(map(int, t.shape[::-1])))
-                    continue
-                raw = torch.from_numpy(np.array(data, copy=True)).cuda()
-                self.raw.append(raw)
-                decoded = unpack(raw.data_ptr(), Q.Q8_0, tuple(map(int, t.shape[::-1])))
-                if perm is not None:
-                    decoded = decoded[torch.from_numpy(np.argsort(perm)).cuda()]
-                target[key] = decoded.float() if decoded.ndim == 1 else decoded
-            else:
-                assert t.tensor_type == Q.F32, (t.name, t.tensor_type)
-                target[key] = torch.from_numpy(t.data.copy()).cuda()
-        self.stages = {}
-        for layer in [] if dense_factory else self.layers:
-            for name in ("ffn_gate_up_exps", "ffn_down_exps"):
-                shape = (8, *layer[name].shape[1:])
-                if shape not in self.stages:
-                    self.stages[shape] = torch.empty(shape, device="cuda", dtype=torch.uint8)
+        self.loader.load(self, self.host_bank, dense_factory, pack, unpack)
         self.angles = {}
         for local, dim in [(True, 256), (False, 512)]:
             base = 10000 if local else 1000000
@@ -146,9 +88,10 @@ class Decoder:
 
     def close(self):
         torch.cuda.synchronize()
-        if self.host:
-            check(cuda.cudaFreeHost(self.host))
-            self.host = ptr()
+        self.closed = True
+        self.mapped = ptr()
+        for pool in self.pools:
+            pool.host_addr.clear()
 
     def reset(self):
         self.position = 0
@@ -192,6 +135,8 @@ class Decoder:
         return (x + norm(shared + routed, layer["post_ffw_norm"])) * layer["layer_output_scale"]
 
     def step(self, token, output=True):
+        if self.closed:
+            raise RuntimeError("Decoder closed")
         if self.position >= self.capacity:
             raise ValueError("context exhausted")
         token = operator.index(token)

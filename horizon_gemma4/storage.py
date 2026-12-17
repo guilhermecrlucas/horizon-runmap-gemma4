@@ -1,7 +1,6 @@
 from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass
-from functools import lru_cache
 from math import prod
 from unittest.mock import patch
 
@@ -25,23 +24,19 @@ class Layout:
         return sum((span(*key) for key in (*self.shapes, *self.kv)))
 
 
-@lru_cache(maxsize=4)
-def layout(capacity):
+def layout(capacity, tensors):
     import torch
     from gguf import GGMLQuantizationType as Q
-    from gguf import GGUFReader
-
-    from .packing import MODEL
 
     planes = []
     shapes = []
-    for t in GGUFReader(str(MODEL)).tensors:
+    for t in tensors:
         if t.name.endswith(("ffn_gate_up_exps.weight", "ffn_down_exps.weight")):
             index = int(t.name.split(".")[1])
-            planes.append((index, "ffn_down_exps" in t.name, tuple(map(int, t.data.shape[1:]))))
+            planes.append((index, "ffn_down_exps" in t.name, t.packed[1:]))
         elif (
             len(t.shape) == 2
-            and t.tensor_type == Q.Q8_0
+            and t.kind == Q.Q8_0
             and (not t.name.endswith("ffn_gate_inp.weight"))
         ):
             blocks = prod(map(int, t.shape)) // 32
@@ -53,12 +48,11 @@ def layout(capacity):
 
 
 @contextmanager
-def packed_storage(slots, capacity, *, workspace_bytes=0, external=None):
+def packed_storage(slots, capacity, *, geom, workspace_bytes=0, external=None):
     import torch
 
     from . import dense as fast
 
-    geom = layout(capacity)
     originals = Counter((((slots or 8, *shape), torch.uint8) for shape in geom.planes))
     originals.update(geom.kv)
     size = geom.static_bytes + sum((span((slots or 8, *shape), torch.uint8) for shape in geom.planes))
@@ -81,11 +75,13 @@ def packed_storage(slots, capacity, *, workspace_bytes=0, external=None):
     class Dense(fast.Dense):
         def __init__(self, data, shape, scratch):
             self.rows, self.cols = shape
-            blocks = data.reshape(-1, 34)
-            self.w = take((len(blocks), 32), torch.uint8)
-            self.s = take((len(blocks), 2), torch.uint8)
-            self.w.copy_(torch.from_numpy(blocks[:, 2:].copy()))
-            self.s.copy_(torch.from_numpy(blocks[:, :2].copy()))
+            count = self.rows * self.cols // 32
+            self.w = take((count, 32), torch.uint8)
+            self.s = take((count, 2), torch.uint8)
+            if data is not None:  # Compact-only control B
+                blocks = data.reshape(-1, 34)
+                self.w.copy_(torch.from_numpy(blocks[:, 2:].copy()))
+                self.s.copy_(torch.from_numpy(blocks[:, :2].copy()))
             self.q, self.sc, self.stream = scratch
             self.out = torch.empty(self.rows, device="cuda")
 

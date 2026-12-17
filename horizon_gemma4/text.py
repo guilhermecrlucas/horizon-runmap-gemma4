@@ -4,22 +4,19 @@ import codecs
 import heapq
 import re
 
-from gguf import GGUFReader
 from jinja2.sandbox import ImmutableSandboxedEnvironment
+
+from .source import vocabulary
 
 EOG = (1, 50, 106)
 
 
 class Tokenizer:
     def __init__(self, model):
-        fields = GGUFReader(str(model)).fields
-        self.tokens = fields["tokenizer.ggml.tokens"].contents()
+        self.tokens, self.ranks, template = vocabulary(model)
         self.ids = {token: i for i, token in enumerate(self.tokens)}
-        self.ranks = {}
-        for i, pair in enumerate(fields["tokenizer.ggml.merges"].contents()):
-            self.ranks.setdefault(tuple(pair.split(" ", 1)), i)
         env = ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True)
-        self.template = env.from_string(fields["tokenizer.chat_template"].contents())
+        self.template = env.from_string(template)
         self.special = re.compile(r"(<bos>|<\|turn>|<turn\|>|<\|channel>|<channel\|>|\n+)")
 
     def _segment(self, text):
@@ -80,12 +77,15 @@ class Tokenizer:
         return self.encode(rendered)
 
     def stream(self):
+        # Decoding only needs the vocabulary. The CLI can retire the BPE
+        # dictionaries and Jinja environment before allocating the bank.
+        tokens = self.tokens
         decoder = codecs.getincrementaldecoder("utf8")(errors="replace")
 
         def decode(ids, final=False):
             data = bytearray()
             for token in ids:
-                piece = self.tokens[token]
+                piece = tokens[token]
                 if re.fullmatch(r"<0x[0-9a-fA-F]{2}>", piece):
                     data.append(int(piece[3:5], 16))
                 elif token not in EOG:

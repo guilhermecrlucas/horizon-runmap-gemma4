@@ -67,7 +67,7 @@ class ResidentPrefill(PackedPrefill):
         m = self.model
         for p in m.pools:
             for gpu, host in zip(p.gpu, p.host, strict=True):
-                gpu[: p.capacity].copy_(host[: p.capacity], non_blocking=True)
+                host.upload(gpu, p.capacity)
             p.state.zero_()
             p.state[:128].fill_(-1)
             ids = torch.arange(p.capacity, dtype=torch.int32, device="cuda")

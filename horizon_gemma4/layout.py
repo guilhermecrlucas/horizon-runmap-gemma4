@@ -5,7 +5,9 @@ from unittest.mock import patch
 import numpy as np
 import torch
 
+from .host_bank import HostBank
 from .paths import BIN
+from .transfer import VECTOR, planar
 from .weights import check, cuda, ptr
 
 
@@ -27,18 +29,25 @@ def library():
     return op
 
 
+def _transpose(w):
+    words = w.w.cpu().numpy().view(np.int32).reshape(w.rows, w.cols // 4)
+    n = words.shape[1] // 128 * 128
+    vec = words[:, :n].reshape(w.rows, -1, 4, 32).transpose(0, 1, 3, 2).copy()
+    words[:, :n] = vec.reshape(w.rows, n)
+    w.w.copy_(torch.from_numpy(words.view(np.uint8).reshape(w.w.shape)))
+
+
 def projections(m, op):
     m.vector_width = {}
     for layer in m.layers:
-        for key in ("attn_q", "attn_k", "attn_v", "attn_output"):
+        for key in VECTOR:
             w = layer.get(key)
             if w is None:
                 continue
-            words = w.w.cpu().numpy().view(np.int32).reshape(w.rows, w.cols // 4)
-            n = words.shape[1] // 128 * 128
-            vec = words[:, :n].reshape(w.rows, -1, 4, 32).transpose(0, 1, 3, 2).copy()
-            words[:, :n] = vec.reshape(w.rows, n)
-            w.w.copy_(torch.from_numpy(words.view(np.uint8).reshape(w.w.shape)))
+            if not m.fused_layout:
+                with m.loader.trace.scratch(w.w.nbytes * 2):
+                    _transpose(w)
+                m.loader.trace.h2d += w.w.nbytes
             m.vector_width[w.w.data_ptr()] = w.cols
 
             def gemv(a, w=w):
@@ -59,31 +68,17 @@ def projections(m, op):
 def expert_layout(m, op, stack, in_place=False):
     from gguf import GGMLQuantizationType as Q
 
-    m.planar_sources = []
-    addresses = {}
     m.stream.synchronize()
-    scratch = np.empty((704, 88, 24), np.uint8)
-    for l, p in zip(m.layers, m.pools, strict=True):
-        if l["down_type"] != Q.Q5_1:
-            continue
-        src = p.host[1].numpy().reshape(-1, 88, 24)
-        packed = p.host[1]
-        dst = packed.numpy().reshape(-1, 88 * 24)
-        for start in range(0, len(dst), 704):
-            a = src[start : start + 704]
-            np.copyto(scratch[: len(a)], a)
-            a = scratch[: len(a)]
-            b = dst[start : start + 704]
-            for left, right, part in [
-                (0, 1408, slice(8, 24)),
-                (1408, 1760, slice(4, 8)),
-                (1760, 2112, slice(0, 4)),
-            ]:
-                b[:, left:right].reshape(len(b), 88, -1)[:] = a[:, :, part]
-        address = ptr()
-        check(cuda.cudaHostGetDevicePointer(C.byref(address), packed.data_ptr(), 0))
-        addresses[p.host_addr[1]] = address.value
-        m.planar_sources.append((p, packed))
+    if not m.fused_layout:
+        with m.loader.trace.scratch(704 * 88 * 24):
+            scratch = np.empty((704, 88, 24), np.uint8)
+            for layer, pool in zip(m.layers, m.pools, strict=True):
+                if layer["down_type"] == Q.Q5_1:
+                    dst = pool.host[1]._array().reshape(-1, 88, 24)
+                    for start in range(0, len(dst), 704):
+                        part = dst[start:start + 704]
+                        np.copyto(scratch[:len(part)], part)
+                        planar(scratch[:len(part)], part)
     from .graph import lib
 
     own = hasattr(m, "fills")
@@ -91,23 +86,19 @@ def expert_layout(m, op, stack, in_place=False):
         (m.fills, m.partition) if own else (lib.start_fills, lib.expert_partition)
     )
 
-    def fills(ids, cap, state, gate, down, *rest):
-        return original_fill(ids, cap, state, gate, addresses.get(down, down), *rest)
-
     def partition(*args):
         return (op.partition10 if args[9] else original_partition)(*args)
 
-    if own:
-        m.fills, m.partition = (fills, partition)
-    else:
-        m.fills, m.partition = (fills, partition)
-        stack.enter_context(patch.object(lib, "start_fills", fills))
+    m.fills, m.partition = original_fill, partition
+    if not own:
         stack.enter_context(patch.object(lib, "expert_partition", partition))
 
 
-def enable(stack, in_place=False):
+def enable(stack, loader, in_place=False):
     from . import dense_layer, history
 
+    bank = HostBank(cuda, torch.cuda.synchronize, loader.trace)
+    stack.callback(bank.close)
     factory = history.decoder
     op = library()
 
@@ -155,9 +146,13 @@ def enable(stack, in_place=False):
                 return norm((self.down * weights[:, None]).sum(0), layer["post_ffw_norm_2"])
 
             def __init__(self, *args):
+                self.loader, self.host_bank = loader, bank
                 super().__init__(*args)
+                loader.trace.mark("repack_begin", fused=self.fused_layout)
                 projections(self, op)
+                loader.trace.mark("projections_ready")
                 expert_layout(self, op, stack, in_place)
+                loader.trace.mark("repack_end")
 
         return Candidate
 

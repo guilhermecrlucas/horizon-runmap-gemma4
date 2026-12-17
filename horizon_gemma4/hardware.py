@@ -38,7 +38,7 @@ def check():
         )
     if psutil.virtual_memory().total < 60 * 2**30:
         print(
-            "Warning: insufficient RAM. Peak RSS on the reference RTX 5070 system was 41.4 GiB.",
+            "Warning: the published preview used 64 GiB RAM. Smaller hosts remain unqualified.",
             file=sys.stderr,
         )
     print(f"{props.name} ({status})", file=sys.stderr)

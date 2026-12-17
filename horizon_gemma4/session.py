@@ -1,22 +1,39 @@
 """Manage fixed sessions and the VMM-backed automatic expert cache."""
 
 import gc
+import time
 from contextlib import ExitStack
 
 from .composition import emit
 from .memory import MIB, Monitor
+from .ram import current
 
 
 class Session:
     def __init__(self, outer, context, fixed, log, slots=None):
-        from .composition import candidate
+        with ExitStack() as building:
+            self._initialize(building, context, fixed, log, slots)
+            outer.enter_context(building.pop_all())
 
+    def _initialize(self, outer, context, fixed, log, slots):
+        from .composition import candidate
+        from .loading import opening
+        from .paths import model_path
+        from .storage import layout
+
+        self.trace = trace = current()
+        if trace.monitor is not None:
+            raise RuntimeError("Close the active Gemma session before opening another")
+        trace.reset()
         self.installer = candidate
         self.context = context
         self.fixed = fixed
         self.log = log
         self.monitor = Monitor()
         outer.callback(self.monitor.close)
+        trace.monitor = self.monitor
+        outer.callback(self._closed)
+        trace.mark("dependencies_ready", context=context)
         import psutil
 
         self.snapshot(
@@ -29,24 +46,34 @@ class Session:
         self.auto = slots is None
         self.margin = 0
         self.bank = None
-        if self.auto:
-            self.open_elastic(outer)
-            return
-        if not 17 <= slots <= 63:
+        if not self.auto and not 17 <= slots <= 63:
             raise ValueError("S must be between 17 and 63")
-        self.open(slots)
-        self.prime()
-        self.shared_ready = self.monitor.read()["nonlocal_usage"]
+        with trace.sampling(), opening(model_path(), trace) as loader:
+            self.geom = layout(context, loader.tensors)
+            if self.auto:
+                self.open_elastic(outer, loader)
+            else:
+                self.open(slots, loader)
+                self.prime()
+                self.shared_ready = self.monitor.read()["nonlocal_usage"]
+        trace.mark("session_ready", slots=self.slots, startup_s=time.perf_counter()-trace.start)
 
-    def open_elastic(self, outer):
-        from .storage import layout
+    def _closed(self):
+        try:
+            self.trace.torch_requested = 0
+            self.trace.mark("closed")
+        finally:
+            self.trace.monitor = None
+            self.trace.bank = self.trace.source = None
+
+    def open_elastic(self, outer, loader):
         from .vmm import CacheBank
 
-        self.bank = CacheBank(layout(self.context), 448 * MIB + 512, self.monitor, 63, 17, self.margin)
+        self.bank = CacheBank(self.geom, 448 * MIB + 512, self.monitor, 63, 17, self.margin)
         outer.callback(self.bank.close)
         outer.callback(self.drop)
         self.snapshot("capacity_selected", slots=self.bank.ceiling, after_fixed=self.bank.after_fixed)
-        self.open(self.bank.ceiling)
+        self.open(self.bank.ceiling, loader)
         self.bank.configure(self.pre)
         before_prime = self.monitor.read()
         warm = self.prime()
@@ -120,8 +147,6 @@ class Session:
                 raise MemoryError("Insufficient headroom after resizing physical memory")
 
     def change_capacity(self, target):
-        import time
-
         MIN_SLOTS = 17
         current = self.slots
         if self.bank is None or not MIN_SLOTS <= target <= self.bank.ceiling:
@@ -166,6 +191,7 @@ class Session:
         import torch
 
         m, pre = (self.model, self.pre)
+        self.trace.mark("warmup_begin")
         n = min(32000, self.context - 128)
         ids = [2 + i % 511 for i in range(n)]
         m.reset()
@@ -177,7 +203,7 @@ class Session:
             m.reset()
             for p, saved in zip(m.pools, pre.saved, strict=True):
                 for dst, host in zip(p.gpu, p.host, strict=True):
-                    dst[: p.capacity].copy_(host[: p.capacity], non_blocking=True)
+                    host.upload(dst, p.capacity)
                 p.state.zero_()
                 p.state[:128].fill_(-1)
                 ids_device = torch.arange(p.capacity, dtype=torch.int32, device="cuda")
@@ -186,6 +212,7 @@ class Session:
                 p.state[272].fill_(p.capacity)
                 saved.copy_(p.state)
             m.stream.synchronize()
+        self.trace.mark("warmup_end")
         self.snapshot("ready", slots=self.slots, warmup=mem, synthetic_tokens=n)
         return mem
 
@@ -204,6 +231,12 @@ class Session:
     def drop(self):
         if self.resources is None:
             return
+        try:
+            self.trace.mark("close_begin")
+        finally:
+            self._release_resources()
+
+    def _release_resources(self):
         import torch
 
         try:
@@ -214,7 +247,7 @@ class Session:
             gc.collect()
             torch.cuda.empty_cache()
 
-    def open(self, slots):
+    def open(self, slots, loader):
         import torch
 
         from .layout import enable
@@ -222,18 +255,22 @@ class Session:
         self.drop()
         stack = ExitStack()
         try:
-            if self.bank is not None:
-                from functools import partial
-                from unittest.mock import patch
+            from functools import partial
+            from unittest.mock import patch
 
-                from . import history
-                from .storage import packed_storage
+            from . import history
+            from .storage import packed_storage
 
-                stack.enter_context(
-                    patch.object(history, "packed_storage", partial(packed_storage, external=self.bank))
-                )
-            enable(stack, in_place=True)
+            factory = partial(packed_storage, geom=self.geom, external=self.bank)
+            stack.enter_context(patch.object(history, "packed_storage", factory))
+            enable(stack, loader, in_place=True)
             self.model, self.pre = self.installer(stack, self.context, slots, self.fixed)
+            self.trace.torch_requested = sum(
+                getattr(self.pre, name).nbytes for name in (
+                    "prompt_host", "host_dir", "host_table", "dest_host", "host_inputs", "saved_dir"
+                ) if hasattr(self.pre, name)
+            )
+            self.trace.mark("gpu_resources_ready")
             self.slots = slots
             self.slot_bytes = sum((p.bytes_per_expert for p in self.model.pools))
             self.snapshot("arena", slots=slots, bytes_per_slot=self.slot_bytes)

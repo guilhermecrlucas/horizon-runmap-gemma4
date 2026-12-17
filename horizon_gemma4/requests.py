@@ -41,6 +41,14 @@ def measure(session, n, *, qualify=False):
         and not stats["device_frees"]
         and not stats["spill"]
     )
+    session.trace.requests += 1
+    session.trace.mark(
+        "first_inference" if session.trace.requests == 1 else "subsequent_inference",
+        input_tokens=n, slots=session.slots,
+        prefill_fetch_h2d=session.pre.expert_fetch_bytes if path == "native" else "UNKNOWN",
+        prefill_restore_h2d=session.pre.expert_restore_bytes if path == "native" else "UNKNOWN",
+        decode_uva_bytes="UNKNOWN",
+    )
     if not qualify and not stats["within_budget"]:
         raise RuntimeError(f"Request violated the memory policy. {stats}")
     if session.auto:
@@ -50,7 +58,7 @@ def measure(session, n, *, qualify=False):
 def chat(session, ids, limit, tokenizer):
     session.boundary()
     warm(session, len(ids))
-    decode = tokenizer.stream()
+    decode = tokenizer.stream() if hasattr(tokenizer, "stream") else tokenizer
     m = session.model
     with measure(session, len(ids)) as result:
         m.reset()
@@ -77,6 +85,8 @@ def chat(session, ids, limit, tokenizer):
         tokens=count,
         finish="EOG" if token in EOG else "limit",
     )
+    session.trace.mark("chat_timing", ttft_s=first-start, decode_s=finish-first,
+                       total_s=finish-start, output_tokens=count)
     rate = f"{(count - 1) / (finish - first):.2f}" if count > 1 else "UNKNOWN"
     print(
         f"TTFT {first - start:.3f} s | decode {rate} tok/s | S={result['slots']} | prefill {result['prefill']}"

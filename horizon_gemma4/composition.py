@@ -37,11 +37,14 @@ def install(stack, context, slots, fixed):
     flags = ["rms", "gate", "residual", "qkv", "router_parallel", "matqkv"]
     model = history.decoder("planes+norm", context, True)(slots, context, False, flags, False)
     stack.callback(model.close)
+    model.loader.trace.mark("gpu_model_ready")
     pre = parent(model, "ordered")
     stack.callback(pre.close)
+    model.loader.trace.mark("capture_warmup_begin")
     model.step(2, False)
     model.reset()
     model.prepare(fixed)
     pre.warmup()
     model.stream.synchronize()
+    model.loader.trace.mark("capture_warmup_end")
     return model, pre

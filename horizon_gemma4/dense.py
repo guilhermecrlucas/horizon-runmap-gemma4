@@ -1,6 +1,7 @@
 import ctypes as C
 from collections import OrderedDict
 from contextlib import nullcontext
+from math import prod
 
 import torch
 from gguf import GGMLQuantizationType as Q
@@ -62,7 +63,7 @@ class ExpertPool:
             torch.empty((capacity or 8, *t.shape[1:]), device="cuda", dtype=torch.uint8)
             for t in self.host
         ]
-        self.bytes_per_expert = sum((t[0].numel() for t in self.host))
+        self.bytes_per_expert = sum(prod(t.shape[1:]) for t in self.host)
         self.clear()
 
     def clear(self):

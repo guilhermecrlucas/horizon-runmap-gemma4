@@ -46,7 +46,9 @@ def panel(index, warmups, repeats):
 
 def horizon(index, warmups, repeats, output, *, jobs=None):
     from .hardware import check
+    from .ram import current
 
+    current()
     check()
     import torch
 
@@ -65,6 +67,9 @@ def horizon(index, warmups, repeats, output, *, jobs=None):
             session.boundary()
             with measure(session, len(ids)) as stats:
                 result = generate(session.pre, ids, host[:limit])
+            session.trace.mark("bench_timing", ttft_s=result["ttft_s"],
+                               decode_s=result["total_s"]-result["ttft_s"],
+                               total_s=result["total_s"], decode_tps=result["decode_tps"])
             if len(result["tokens"]) != limit:
                 raise ValueError("Incomplete decode")
             emit(

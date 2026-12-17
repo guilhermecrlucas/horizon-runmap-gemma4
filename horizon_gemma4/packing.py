@@ -4,9 +4,8 @@ import ctypes as C
 
 import numpy as np
 
-from .paths import BIN, model_path
+from .paths import BIN
 
-MODEL = model_path()
 OUT = BIN
 base = C.CDLL(str(BIN / "ggml-base.dll"))
 convert = C.CFUNCTYPE(None, C.c_void_p, C.c_void_p, C.c_int64)
