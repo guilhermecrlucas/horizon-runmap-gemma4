@@ -26,6 +26,15 @@ __global__ void acquire(const long long *ids,int cap,int *owner,int *age,
     *clock=stamp+8;
 }
 
+#include "acquire_warp.cuh"
+
+static inline void launch_acquire(const long long *ids, int cap, int *state, cudaStream_t stream) {
+    if (cap > 0 && cap <= 64)
+        acquire_warp<false><<<1,32,0,stream>>>(ids,cap,state);
+    else
+        acquire<<<1,1,0,stream>>>(ids,cap,state,state+128,state+256,state+264,state+272,state+273);
+}
+
 __global__ void fill(const uint4 *host,const long long *ids,uint4 *gpu,
                      const int *slots,const int *missing,int words) {
     int rank=blockIdx.y;
@@ -38,7 +47,7 @@ API int cached(const long long *ids,int cap,int *state,const uint4 *hg,const uin
                byte *gu,byte *dn,const float *x,float *act,float *out,signed char *qx,
                float *sx,bool wide,bool q5,cudaStream_t stream) {
     int *slots=state+256,*miss=slots+8;
-    acquire<<<1,1,0,stream>>>(ids,cap,state,state+128,slots,miss,state+272,state+273);
+    launch_acquire(ids,cap,state,stream);
     fill<<<dim3(32,8),128,0,stream>>>(hg,ids,(uint4*)gu,slots,miss,1408*1584/16);
     fill<<<dim3(32,8),128,0,stream>>>(hd,ids,(uint4*)dn,slots,miss,2816*22*(q5?24:34)/16);
     quantize<<<11,256,0,stream>>>(x,qx,sx,2816,wide);

@@ -4,7 +4,7 @@ API int start_fills(const long long *ids, int capacity, int *state,
                     const uint4 *host_gate, const uint4 *host_down, uint4 *gpu_gate, uint4 *gpu_down,
                     bool q5, cudaEvent_t ready, cudaEvent_t copied, cudaStream_t compute, cudaStream_t transfer) {
     int *slots = state + 256, *miss = slots + 8;
-    acquire<<<1,1,0,compute>>>(ids,capacity,state,state+128,slots,miss,state+272,state+273);
+    launch_acquire(ids,capacity,state,compute);
     cudaError_t status = cudaGetLastError();
     if (status != cudaSuccess) return status;
     if ((status = cudaEventRecord(ready, compute)) != cudaSuccess) return status;
