@@ -55,6 +55,11 @@ def parser():
     bench.add_argument("--output", type=Path, default=Path("outputs/bench.jsonl"))
     for command in (download, chat, test, bench):
         command.add_argument("--gguf", type=Path, help="Use a verified local GGUF")
+    for command in (chat, test, bench):
+        command.add_argument(
+            "--reserve-slots", type=int, choices=range(47), default=1, metavar="N",
+            help="Leave N extra expert slots per layer free in automatic mode (0–46, default 1).",
+        )
     for command in (chat, test):
         command.add_argument("--log", type=Path, help="New JSONL telemetry file")
     return p
@@ -81,8 +86,8 @@ def main():
     if args.command == "bench":
         if args.preview:
             if (args.warmups or args.repeats or args.threads_prefill != 20
-                    or args.threads_decode != 28):
-                raise ValueError("--preview uses fixed profiles and run counts")
+                    or args.threads_decode != 28 or args.reserve_slots != 1):
+                raise ValueError("--preview uses fixed profiles, run counts and --reserve-slots 1")
             from .preview import run
         else:
             args.warmups = args.warmups or 1
@@ -116,7 +121,7 @@ def main():
             from .selftest import run
 
             print(f"commit={commit} manifest={manifest}", flush=True)
-            run(model, args.full, log)
+            run(model, args.full, log, reserve_slots=args.reserve_slots)
             emit(
                 log,
                 dict(
@@ -142,7 +147,7 @@ def main():
         decode = t.stream()
         del t
         trace.mark("encoder_released")
-        session = Session(stack, args.context, False, log)
+        session = Session(stack, args.context, False, log, reserve_slots=args.reserve_slots)
         result = chat(session, ids, args.max_tokens, decode)
         emit(log, dict(phase="request", **result))
 

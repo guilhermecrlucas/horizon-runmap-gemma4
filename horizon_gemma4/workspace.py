@@ -9,6 +9,9 @@ from .paths import BIN
 from .weights import check
 
 
+SHORT_MAX_TOKENS = 191
+
+
 class ArenaPrefill(ContextPrefill):
     def warmup(self):
         super().warmup()
@@ -26,7 +29,7 @@ class ArenaPrefill(ContextPrefill):
         else:
             if storage.dtype != torch.uint8 or storage.numel() != phase_mib * 2**20 + 512:
                 raise ValueError("fixed prefill workspace size")
-            if not self.layer_enabled or self.layer_threshold != 159:
+            if not self.layer_enabled or self.layer_threshold != SHORT_MAX_TOKENS:
                 raise ValueError("unexpected short bucket for fixed prefill workspace")
             warm_lengths = (125, 256)
         self.workspace_bank = storage[512 : 512 + phase_mib * 2**20]

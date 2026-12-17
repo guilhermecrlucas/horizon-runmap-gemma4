@@ -76,7 +76,7 @@ def exercise(session, rows, host, log, quick):
     )
 
 
-def run(model, full, log):
+def run(model, full, log, *, reserve_slots=1):
     check_chat(model)
     rows = read("oracle")
     if len(rows) != 17 or len({r["id"] for r in rows}) != 17:
@@ -84,7 +84,7 @@ def run(model, full, log):
     host = torch.empty((128, 262144), dtype=torch.float32, pin_memory=True)
     for c in ((32768, 8192, 16384) if full else (32768,)):
         with ExitStack() as stack:
-            session = Session(stack, c, False, log)
+            session = Session(stack, c, False, log, reserve_slots=reserve_slots)
             session.boundary()
             automatic = session.slots
             free = session.bank.after_fixed["nvml_free"] // 2**20

@@ -44,7 +44,7 @@ def panel(index, warmups, repeats):
                 )
 
 
-def horizon(index, warmups, repeats, output, *, jobs=None):
+def horizon(index, warmups, repeats, output, *, jobs=None, reserve_slots=1):
     from .hardware import check
     from .ram import current
 
@@ -58,7 +58,7 @@ def horizon(index, warmups, repeats, output, *, jobs=None):
 
     manifest = check_native()
     with ExitStack() as stack, output.open("a", encoding="utf8") as log:
-        session = Session(stack, 32768, True, None)
+        session = Session(stack, 32768, True, None, reserve_slots=reserve_slots)
         host = torch.empty(512 if jobs is not None else 128, dtype=torch.long, pin_memory=True)
         for n in LENGTHS:
             warm(session, n)
@@ -140,6 +140,7 @@ def run(args):
                             str(args.warmups),
                             str(args.repeats),
                             str(output),
+                            str(args.reserve_slots),
                         ],
                         env=env,
                         check=True,
@@ -188,4 +189,5 @@ def run(args):
 
 
 if __name__ == "__main__":
-    horizon(*map(int, sys.argv[1:4]), Path(sys.argv[4]))
+    horizon(*map(int, sys.argv[1:4]), Path(sys.argv[4]),
+            reserve_slots=int(sys.argv[5]) if len(sys.argv) > 5 else 1)

@@ -10,7 +10,7 @@ from .layers import Slots
 from .operators import Operators
 from .paths import BIN, abi
 from .weights import check
-from .workspace import ArenaPrefill
+from .workspace import SHORT_MAX_TOKENS, ArenaPrefill
 
 P, I = (C.c_void_p, C.c_int)
 DENSE = ("attn_q", "attn_k", "attn_v", "attn_output", "ffn_gate", "ffn_up", "ffn_down")
@@ -152,7 +152,7 @@ def install(stack, context, slots, fixed):
     reserved = []
 
     class NativePrefill(parent):
-        layer_threshold = 159  # Inclusive short path. Native starts at 160.
+        layer_threshold = SHORT_MAX_TOKENS
         long_workspace_mib = 448
 
         def warmup(self):
