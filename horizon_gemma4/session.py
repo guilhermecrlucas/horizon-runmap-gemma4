@@ -10,7 +10,15 @@ from .ram import current
 
 
 class Session:
-    def __init__(self, outer, context, fixed, log, slots=None):
+    def __init__(self, outer, context, fixed, log, slots=None, *, reserve_slots=None):
+        """Keep extra whole expert slots free in automatic mode. Zero preserves D."""
+        if reserve_slots is None:
+            reserve_slots = int(slots is None)
+        if type(reserve_slots) is not int or not 0 <= reserve_slots <= 46:
+            raise ValueError("reserve_slots must be an integer from 0 to 46")
+        if slots is not None and reserve_slots:
+            raise ValueError("reserve_slots requires automatic capacity")
+        self.reserve_slots = reserve_slots
         with ExitStack() as building:
             self._initialize(building, context, fixed, log, slots)
             outer.enter_context(building.pop_all())
@@ -69,7 +77,10 @@ class Session:
     def open_elastic(self, outer, loader):
         from .vmm import CacheBank
 
-        self.bank = CacheBank(self.geom, 448 * MIB + 512, self.monitor, 63, 17, self.margin)
+        self.bank = CacheBank(
+            self.geom, 448 * MIB + 512, self.monitor, 63, 17, self.margin,
+            reserve_slots=self.reserve_slots,
+        )
         outer.callback(self.bank.close)
         outer.callback(self.drop)
         self.snapshot("capacity_selected", slots=self.bank.ceiling, after_fixed=self.bank.after_fixed)
