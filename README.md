@@ -1,69 +1,88 @@
-# Horizon RunMap · Gemma 4 26B-A4B on a 12 GB GPU (Windows technical preview)
+# Horizon RunMap · Gemma 4 26B-A4B on a 12 GB GPU
 
-On a GeForce RTX 5070 (12 GB), Horizon RunMap (Horizon for short) completes Gemma 4 26B-A4B responses **1.51–1.88× faster end to end** than the faster of two tuned llama.cpp b13077 profiles, with **1.69–1.99× higher decode throughput**, using the same UD-Q4_K_M GGUF. Time to first token is faster from 4k input tokens up (up to 1.41×) and slower on short prompts. Across three held-out suites, we found no statistically significant drop in top-1 agreement with Q8_0 compared with llama.cpp.
+**Windows technical preview v0.2** · [Changes](CHANGELOG.md) · [Install and run](#install-and-run) · [Full results](results/preview-v0.2/table.md)
 
-A 26B mixture-of-experts model does not fit in 12 GB of VRAM. llama.cpp's usual answer (`--n-cpu-moe`) keeps part of the expert layers in system RAM and computes them on the CPU. Horizon keeps all computation on the GPU instead. It caches experts per layer in VRAM, picks evictions with a GPU-side LRU, streams missing experts from pinned RAM while other work runs, and executes each decode step as a single CUDA graph. The decode engine, expert cache, elastic VRAM management and prefill scheduler are Horizon's own; prefill reuses ggml's matrix and attention kernels (see [Credits](#credits-and-terms)).
+On this GeForce RTX 5070, Horizon finished all seven fixed-length workloads sooner than either tuned llama.cpp b13077 profile. **llama.cpp delivered the first token sooner at 125 and 749 inputs.** Horizon led on first-token time at 4,096 inputs and above. All three configurations used the same Gemma 4 26B-A4B IT UD-Q4_K_M GGUF.
 
-llama.cpp was tuned by sweeping its settings, which produced two profiles: P (best prompt processing) and D (best decode). Every speedup compares Horizon with whichever profile was faster for that cell. Medians of warm requests; above 1× favors Horizon.
+**Total** 1.50–1.92× · **Decode** 1.74–2.09× · **TTFT at 4,096+ inputs** 1.23–1.40× · **Short TTFT** 0.77–0.80×
+
+Horizon keeps the expert bank in pinned host memory and caches a subset of each layer in VRAM. A GPU-side directory selects evictions, and the compute stream can work while missing experts arrive. Each decode step runs as a CUDA graph. Prefill uses modified ggml matrix and attention kernels. See [credits and terms](#credits-and-terms).
+
+The tables show warm-request medians. P favors prefill and D favors decode. Each ratio compares Horizon with the better profile for that row and metric, using unrounded medians. Above 1× favors Horizon.
 
 ### Total response time (s)
 
 | Input | Output | Horizon | llama P | llama D | Speedup vs best llama.cpp |
 |---:|---:|---:|---:|---:|---:|
-| 125 | 128 | 1.563 | 3.070 | 2.687 | 1.72× |
-| 749 | 128 | 1.870 | 3.222 | 2.979 | 1.59× |
-| 4096 | 128 | 2.385 | 4.121 | 4.443 | 1.73× |
-| 16384 | 128 | 4.741 | 7.627 | 10.274 | 1.61× |
-| 32000 | 128 | 8.544 | 12.900 | 18.594 | 1.51× |
-| 4096 | 512 | 6.401 | 13.008 | 12.061 | 1.88× |
-| 32000 | 512 | 13.075 | 22.169 | 26.480 | 1.70× |
+| 125 | 128 | 1.524 | 3.123 | 2.763 | 1.81× |
+| 749 | 128 | 1.872 | 3.272 | 3.044 | 1.63× |
+| 4096 | 128 | 2.369 | 4.189 | 4.531 | 1.77× |
+| 16384 | 128 | 4.837 | 7.753 | 10.336 | 1.60× |
+| 32000 | 128 | 8.773 | 13.126 | 18.603 | 1.50× |
+| 4096 | 512 | 6.442 | 13.252 | 12.350 | 1.92× |
+| 32000 | 512 | 13.325 | 22.560 | 26.725 | 1.69× |
 
 ### Time to first token (s)
 
 | Input | Output | Horizon | llama P | llama D | Speedup vs best llama.cpp |
 |---:|---:|---:|---:|---:|---:|
-| 125 | 128 | 0.347 | 0.276 | 0.249 | 0.72× |
-| 749 | 128 | 0.510 | 0.376 | 0.500 | 0.74× |
-| 4096 | 128 | 0.999 | 1.189 | 1.948 | 1.19× |
-| 16384 | 128 | 3.299 | 4.640 | 7.709 | 1.41× |
-| 32000 | 128 | 6.984 | 9.845 | 15.937 | 1.41× |
-| 4096 | 512 | 0.999 | 1.207 | 1.968 | 1.21× |
-| 32000 | 512 | 6.981 | 9.845 | 15.878 | 1.41× |
+| 125 | 128 | 0.322 | 0.275 | 0.246 | 0.77× |
+| 749 | 128 | 0.470 | 0.376 | 0.499 | 0.80× |
+| 4096 | 128 | 0.968 | 1.193 | 1.939 | 1.23× |
+| 16384 | 128 | 3.368 | 4.704 | 7.676 | 1.40× |
+| 32000 | 128 | 7.185 | 9.992 | 15.891 | 1.39× |
+| 4096 | 512 | 0.973 | 1.206 | 1.964 | 1.24× |
+| 32000 | 512 | 7.189 | 9.966 | 15.841 | 1.39× |
 
 ### Decode after the first token (tok/s)
 
 | Input | Output | Horizon | llama P | llama D | Speedup vs best llama.cpp |
 |---:|---:|---:|---:|---:|---:|
-| 125 | 128 | 103.69 | 45.46 | 52.08 | 1.99× |
-| 749 | 128 | 93.39 | 44.72 | 51.26 | 1.82× |
-| 4096 | 128 | 91.58 | 43.34 | 51.09 | 1.79× |
-| 16384 | 128 | 88.08 | 42.49 | 50.40 | 1.75× |
-| 32000 | 128 | 81.70 | 41.57 | 48.22 | 1.69× |
-| 4096 | 512 | 94.65 | 43.37 | 50.61 | 1.87× |
-| 32000 | 512 | 84.07 | 41.61 | 48.38 | 1.74× |
+| 125 | 128 | 105.36 | 44.56 | 50.49 | 2.09× |
+| 749 | 128 | 90.70 | 43.88 | 49.96 | 1.82× |
+| 4096 | 128 | 91.35 | 42.44 | 48.97 | 1.87× |
+| 16384 | 128 | 86.41 | 41.55 | 47.81 | 1.81× |
+| 32000 | 128 | 80.44 | 40.48 | 46.32 | 1.74× |
+| 4096 | 512 | 93.44 | 42.43 | 49.20 | 1.90× |
+| 32000 | 512 | 83.28 | 40.53 | 46.77 | 1.78× |
+
+**v0.2 versus v0.1.** In the earlier two-round [V02-PROMO comparison](docs/TECHNICAL.md#earlier-v02-promo-comparison), median total time fell 0.62–3.46% across these cells. The 125 × 128 interval included a tie. The tables above use the final build.
 
 ## Hardware and versions
 
-**2026-12-13 UTC** · NVIDIA GeForce RTX 5070 (12,227 MiB, driver 610.88), Intel Core i7-14700, 20 cores / 28 threads, 63.77 GiB usable RAM, Windows 11 Professional 10.0.26300.9974. Horizon ran with Python 3.13.5 and PyTorch 2.11.0+cu128. It automatically set S, the number of expert slots per layer kept in VRAM, to 58 for all measured requests. llama.cpp b13077 Windows CUDA 13.5. P uses -b/-ub 2048, -ncmoe 20 and -t/-tb 20. D uses -b/-ub 512, -ncmoe 16 and -t/-tb 28. Both use -ngl 99, -c 32768, -fa on, --load-mode none (mmap off) and one server slot.
+The run began on 2026-12-17 UTC. We used one NVIDIA GeForce RTX 5070 (12,227 MiB, driver 610.88) with an Intel Core i7-14700 (20 cores, 28 threads), 63.77 GiB of usable RAM and Windows 11 Professional 10.0.26300.10251. Horizon used Python 3.13.5 and PyTorch 2.11.0+cu128. The automatic expert cache used **54–57 slots per layer** across measured requests.
 
-The timing log records build `75ae9ab`, made before this repository's history was rewritten for publication. Its source matches commit `6997378` here. The Release uses DLLs rebuilt from the same source and requalified (≤0.45% total-time change); the original binary hashes remain in the log.
+The [manifest](results/preview-v0.2/manifest.json) identifies runtime commit `0ed237c` and the DLLs in the release archive. Only results, documentation and packaging changed after that build. llama.cpp used the Windows CUDA 13.5 binaries from b13077.
 
 ## Methodology
 
-Greedy, fixed output, EOG suppressed. Each length has two warmups, then ten measured prompts for 128 outputs or five for 512. Times exclude loading. Horizon synchronizes the first and last token on the host. llama.cpp reports prompt evaluation and generation internally, excluding HTTP. These different timing boundaries tend to favor llama.cpp. The size of that effect was not measured.
+We used greedy decoding, fixed output lengths, suppressed end markers and a 32,768-token context. Each cell has two excluded warmups and ten measured prompts for 128 outputs or five for 512. Horizon inherits the expert cache between requests within each process. The order matters (ORDER-1). llama.cpp prompt caching was disabled.
 
-[Quartiles, paired confidence intervals, startup and memory](results/preview-v0.1/table.md) · [Request log](results/preview-v0.1/requests.jsonl) · [Manifest](results/preview-v0.1/manifest.json) · [Technical notes](docs/TECHNICAL.md)
+Loading is excluded. Horizon synchronizes the first and last token on the host. llama.cpp reports internal prompt and generation times, excluding HTTP. The effect of these different clock boundaries is unmeasured.
+
+[Quartiles, paired intervals, startup and memory](results/preview-v0.2/table.md) · [Request log](results/preview-v0.2/requests.jsonl) · [Manifest](results/preview-v0.2/manifest.json) · [Technical notes](docs/TECHNICAL.md)
+
+## What we claim and what remains untested
+
+The tables describe one PC, one quantized model and a fixed synthetic panel. On this build all 74 Horizon requests, including warmups, matched the v0.1 output IDs and first and last FP32 logit hashes. **Responses may change for formatted inputs of 192–256 tokens**, where the selected prefill path changed. The panel contains no inputs in that interval. [Separate checks](results/preview-v0.2/evidence.json) cover three prompts at each of 160, 192, 224 and 256 tokens.
+
+These checks do not establish answer quality, equivalent arithmetic for other prompts, performance on other machines, multi-user throughput or a minimum RAM requirement. The model uses quantized weights. Floating-point execution buffers cannot recover the original checkpoint values.
 
 ## Limits and requirements
 
-- **One measured GPU.** Windows 11 x64, one primary GeForce RTX 5070, 12 GB VRAM and **64 GB system RAM**. Other RTX sm_120 cards with at least 12 GB are experimental. Different SM counts can change bitwise results. Windows changes its available GPU budget between sessions.
-- **Startup takes about a minute per process** (model verification and warm-up; median 66.8 s over 3 starts). All timings above are for warm requests, and the llama.cpp timings also exclude loading.
+We recommend **64 GB of RAM**. Aim for **at least 23 GiB available** when opening the model, with Windows managing the pagefile automatically. Allow **25 GiB of disk space** for the model and installation, plus **8 GiB free** on the pagefile drive for growth. Allow 33 GiB if they share a drive. These are planning allowances.
+
+**32 GB is experimental.** One V02-PROMO candidate load completed with physical memory pressure simulating 32 GiB on our 64 GB machine. Windows and the GPU driver could still see the installed RAM. The pagefile grew automatically from 4.00 to 7.03 GiB. The smallest observed system commit margin was only 18.6 MiB. Keep other memory-intensive programs closed. A fixed 4 GiB pagefile and a physical 32 GB system remain unverified.
+
+On this Windows 11 PC with an RTX 5070 and SSD, allow **about 50 seconds** to become ready with a cold file cache (49.47 s in the simulation, 49.42 s in an earlier 64 GB D-split test), or **about 25 seconds** with the model file cached (25.31 s median of four 64 GB panel starts). These estimates come from the earlier V02-PROMO and RAM-8 measurements. Startup includes verification and warm-up. The three fresh processes in the final run took 26.2–26.5 seconds to emit the first visible token. Their file cache state was unknown. Request timing starts separately. Drive-wide physical reads were consistent with one full model read in the simulation and zero reads during loading in the four warm starts. Cold and warm runs also differed in available RAM.
+
+- Windows 11 x64 and one primary GeForce RTX 5070 with 12 GB of VRAM were tested. Other RTX sm_120 cards with at least 12 GB are experimental. Different SM counts can affect bitwise results.
 - Batch one, single-turn text, greedy only. No API server. Choose `--context 8192`, `16384` or `32768` (default). The formatted input and requested output must fit together. The preview does not implement the model's full context or multimodal features.
-- Python 3.13 x64 with the Windows `py` launcher, Microsoft Visual C++ Redistributable x64 and an NVIDIA driver compatible with the supplied CUDA 12.8 PyTorch wheel. The optional comparison uses the separate CUDA 13.5 build of llama.cpp. Allow space for the model, wheels, extracted binaries and logs. Close other large GPU workloads before starting.
+- Use Python 3.13 x64 with the Windows `py` launcher, Microsoft Visual C++ Redistributable x64 and an NVIDIA driver compatible with the CUDA 12.8 PyTorch wheel. The optional comparator uses the separate CUDA 13.5 build. Close other large GPU workloads before starting.
 
 ## Install and run
 
-By default, setup downloads `bin-win-x64-sm120.zip` from the `preview-v0.1` GitHub Release. For an existing download, run `.\setup.ps1 -BinZip ".\dist\bin-win-x64-sm120.zip"` instead. Both routes check the SHA-256 in [release.json](release.json) before extraction.
+By default, setup downloads `bin-win-x64-sm120.zip` from the `preview-v0.2` GitHub Release. For an existing download, run `.\setup.ps1 -BinZip ".\dist\bin-win-x64-sm120.zip"` instead. Both routes check the SHA-256 in [release.json](release.json) before extraction.
 
 In PowerShell at the root of a clean clone, run the installer. It verifies the binary archive and DLLs, creates a virtual environment, installs hash-pinned wheels and records the checkout identity. No compiler is required. Repeat setup after changing revisions.
 
@@ -81,6 +100,14 @@ $py = ".\.venv\Scripts\python.exe"
 
 **Chat** accepts a prompt or stdin. The first token is selected by argmax. Subsequent tokens arrive in blocks of up to eight until EOG or the requested limit. The displayed TTFT starts after session startup and shape warmup. A fresh command includes both.
 
+**Cache headroom.** Use `--reserve-slots N` with `chat`, `selftest` or a custom `bench` run. The automatic selector subtracts N whole slots per layer from its initial ceiling. The default is 1. Zero restores the earlier sizing rule. Accepted values are 0–46, and the runtime must still fit at least 17 slots. A larger reserve can prevent startup. The fixed `bench --preview` protocol requires 1.
+
+~~~powershell
+& $py -m horizon_gemma4 chat "Why do leaves change color?" --reserve-slots 2
+~~~
+
+The loader maps gate/up weights in 30 blocks by default, one per layer. Set `$env:HORIZON_GATE_UP_BLOCKS = "1"` for a single allocation or `"30"` to restore the default. This setting controls host allocation. It is independent of the GPU cache size.
+
 **Bench** uses an external, loopback-only comparison server. Download `llama-b13077-bin-win-cuda-13.5-x64.zip` and `cudart-llama-bin-win-cuda-13.5-x64.zip` from [b13077](https://github.com/ggml-org/llama.cpp/releases/tag/b13077) into the same directory. The kit verifies both hashes. Use a new output path for each run.
 
 ~~~powershell
@@ -88,21 +115,21 @@ $py = ".\.venv\Scripts\python.exe"
 & $py -m horizon_gemma4.report outputs\requests.jsonl --out outputs\summary
 ~~~
 
-To rebuild the published tables without inference, run `& $py -m horizon_gemma4.report results\preview-v0.1\requests.jsonl --out outputs\replay`. Compare `table.md` and `manifest.json` with the tracked copies. The first line below the report heading gives the ranges used here. The report checks the full paired order and timing arithmetic. New timings will vary.
+To rebuild the published tables without inference, run `& $py -m horizon_gemma4.report results\preview-v0.2\requests.jsonl --out outputs\replay`. Compare `table.md` and `manifest.json` with the tracked copies. The first line below the report heading gives the ranges used here. The report checks the full paired order and timing arithmetic. New timings will vary.
 
 ## How it works
 
-**Decode reuses experts.** Each layer has S GPU slots. A GPU directory protects current hits and picks least-recently-used victims for misses. CUDA unified virtual addressing (UVA) makes the pinned host bank visible to the device. A transfer stream fills missing slots while the compute stream works on the shared branch and resident experts. An event gates the work that needs the incoming weights.
+**Decode reuses experts.** Each layer has S GPU slots. One warp handles acquisition. The GPU directory protects current hits and picks least-recently-used victims for misses. CUDA unified virtual addressing (UVA) makes the pinned host bank visible to the device. A transfer stream fills missing slots while the compute stream works on the shared branch and resident experts. An event gates the work that needs the incoming weights.
 
-**Memory follows the session.** CUDA virtual memory management (VMM) reserves addresses independently of physical pages. After allocating fixed buffers Horizon checks board-wide free memory and the Windows process budget. It maps what fits, up to 63 slots per layer, and requires at least 17 for staging. Between completed requests it can release or restore whole pages without moving graph addresses.
+**Memory follows the session.** CUDA virtual memory management (VMM) reserves addresses independently of physical pages. After allocating fixed buffers Horizon checks board-wide free memory and the Windows process budget. It caps capacity at 63 before subtracting the requested reserve and requires at least 17 slots for staging. Between completed requests it can release or restore whole pages without moving graph addresses.
 
 **The decode loop stays on the GPU.** A CUDA graph covers embedding, attention, routing, expert work, output projection and greedy selection. The device loop advances positions. Chat collects blocks for streaming. The benchmark collects a fixed output and masks end markers.
 
-**Prefill changes the unit of reuse.** Up to 256 input tokens the short path shares decode machinery. Longer prompts use a native layer sweep. Each layer stages its expert bank once across prompt groups, reusing resident weights and fetching missing ones. Staging the next layer overlaps computation on the current layer. Borrowed cache storage is restored before decode. See the [historical PCIe copy counts and source files](docs/HISTORY.md#host-to-device-copies) for the instrumented comparison. Explicit H2D copies cover only part of bus traffic.
+**Prefill changes the unit of reuse.** Through 191 formatted input tokens the short path shares decode machinery. At 192 tokens and above, prompts use a native layer sweep. Each layer stages its expert bank once across prompt groups, reusing resident weights and fetching missing ones. Staging the next layer overlaps computation on the current layer. Horizon invalidates the overwritten entries and refills them on demand during decode. See the [historical PCIe copy counts and source files](docs/HISTORY.md#host-to-device-copies) for the instrumented comparison. Explicit H2D copies cover only part of bus traffic.
 
 ## Quality against Q8_0
 
-A held-out evaluation of the measured build compares top-1 agreement at teacher-forced positions. Both columns use Q8_0 as reference. The last column gives the overall one-sided McNemar p-value for worse agreement by Horizon. The public timing run did not rerun these private suites.
+**Historical v0.1 results.** The private suites were not rerun for v0.2. The original held-out evaluation compared top-1 agreement at teacher-forced positions. Both columns use Q8_0 as reference. The last column gives the overall one-sided McNemar p-value for worse agreement by Horizon.
 
 | Suite | Positions | Horizon | llama.cpp Q4_K_M | Horizon-only / control-only matches | p |
 |:---|---:|---:|---:|---:|---:|
@@ -110,7 +137,7 @@ A held-out evaluation of the measured build compares top-1 agreement at teacher-
 | Medium | 6,144 | 5,788 (94.21%) | 5,797 (94.35%) | 111 / 120 | 0.2994 |
 | Long | 5,632 | 5,302 (94.14%) | 5,293 (93.98%) | 119 / 110 | 0.7456 |
 
-Horizon recovered **36/36 needles**. The tests measure agreement and retrieval on fixed inputs. They do not establish equal answer quality. The quality corpora are not redistributed.
+The earlier build recovered **36/36 needles**. The tests measure agreement and retrieval on fixed inputs. They do not establish equal answer quality. The quality corpora are not redistributed.
 
 The [receipts](results/preview-v0.1/evidence.json) record SHA-256 hashes of every grading file and its raw observations.
 
@@ -121,7 +148,7 @@ Horizon RunMap started on OLMoE-1B-7B, where it was compared with llama.cpp on s
 
 ## How this was built
 
-Horizon RunMap was designed and directed by Lucas Ribeiro. Most of the implementation was written by AI coding agents (OpenAI Codex), working from written specifications, with Claude used for analysis and planning. No change was accepted on an agent's word. Each development cycle required bitwise checks against exact FP32 logit oracles, paired statistical quality tests against a Q8_0 reference, paired timing comparisons, memory-policy checks and an independent review pass. Tuning llama.cpp erased Horizon's initial prefill lead on long prompts. Horizon regained it by staging experts one layer at a time. The protocol is described in [docs/TECHNICAL.md](docs/TECHNICAL.md).
+Lucas Ribeiro designed and directed Horizon RunMap. AI coding agents (OpenAI Codex) wrote most of the implementation from written specifications, with Claude used for analysis and planning. The [technical notes](docs/TECHNICAL.md) separate earlier quality studies, component experiments and the final preview benchmark.
 
 ## FAQ
 

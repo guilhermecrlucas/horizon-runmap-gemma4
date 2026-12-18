@@ -4,7 +4,7 @@ title: "Horizon RunMap: Gemma 4 26B-A4B technical preview"
 authors:
   - family-names: Ribeiro
     given-names: Lucas
-version: preview-v0.1
+version: preview-v0.2
 license: Apache-2.0
 repository-code: "https://github.com/guilhermecrlucas/horizon-runmap-gemma4"
 url: "https://github.com/guilhermecrlucas/horizon-runmap-gemma4"

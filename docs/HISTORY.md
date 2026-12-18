@@ -1,6 +1,6 @@
 # Reading the development evidence
 
-These archived observations explain design decisions. They come from different builds and protocols. The [public run](../results/preview-v0.1/table.md) is the source for the preview's timings. The [aggregate extract](../results/preview-v0.1/evidence.json) records the original filenames, SHA-256 digests and source revision. It omits private prompts and raw model answers.
+These archived observations explain design decisions. They come from different builds and protocols. See the [v0.2 measurements](../results/preview-v0.2/table.md) for current timings and the [v0.1 run](../results/preview-v0.1/table.md) for the earlier preview. The [aggregate extract](../results/preview-v0.1/evidence.json) records the original filenames, SHA-256 digests and source revision. It omits private prompts and raw model answers.
 
 ## Decode history
 
