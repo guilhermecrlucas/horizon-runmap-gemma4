@@ -1,6 +1,7 @@
 """Check the selected NVIDIA adapter before reading the model."""
 
 import ctypes as C
+import os
 import sys
 from uuid import UUID
 
@@ -9,6 +10,11 @@ import pynvml as nv
 
 
 def classify(name, capability, size):
+    # Experimental opt-in: Ada sm_89 (e.g. RTX 4060 8 GB) with binaries built by native\build-sm89.cmd.
+    if os.getenv("HORIZON_EXPERIMENTAL_SM89") == "1" and "RTX" in name and tuple(capability) == (8, 9):
+        if size < 7_500_000_000:
+            raise ValueError(f"The sm_89 experiment needs at least 8 GB. Detected {size / 1e9:.2f} GB")
+        return "experimental"
     if "RTX" not in name or tuple(capability) != (12, 0) or size < 12_000_000_000:
         raise ValueError(
             f"An sm_120 RTX GPU with at least 12 GB is required. Detected {name}, {capability}, {size / 1e9:.2f} GB"

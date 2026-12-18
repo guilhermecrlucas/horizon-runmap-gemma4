@@ -1,4 +1,5 @@
-param([string]$Wheelhouse, [string]$Commit, [string]$BinZip)
+param([string]$Wheelhouse, [string]$Commit, [string]$BinZip, [switch]$Sm89)
+if ($Sm89 -and !$BinZip) { throw "-Sm89 requires -BinZip with the archive from native\package-sm89.ps1" }
 $ErrorActionPreference = "Stop"
 if ($BinZip) { $BinZip = (Resolve-Path -LiteralPath $BinZip).ProviderPath }
 Push-Location $PSScriptRoot
@@ -18,14 +19,16 @@ try {
         Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
     }
     $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($hash -ne $release.sha256) { throw "Invalid native archive SHA-256" }
-    $bin = "bin/win-x64-sm120"
+    $archiveHash = $hash
+    if (!$Sm89 -and $hash -ne $release.sha256) { throw "Invalid native archive SHA-256" }
+    $bin = if ($Sm89) { "bin/win-x64-sm89" } else { "bin/win-x64-sm120" }
+    if ($Sm89) { $env:HORIZON_BIN = (Join-Path $PSScriptRoot $bin) }
     Expand-Archive -LiteralPath $archive -DestinationPath $bin -Force
     foreach ($line in Get-Content "$bin/SHA256SUMS") {
         $hash, $name = $line -split "  ", 2
         if ((Get-FileHash -LiteralPath "$bin/$name" -Algorithm SHA256).Hash -ne $hash) { throw "Invalid DLL $name" }
     }
-    Set-Content -Encoding ascii "$bin/archive.sha256" $release.sha256
+    Set-Content -Encoding ascii "$bin/archive.sha256" $(if ($Sm89) { $archiveHash } else { $release.sha256 })
     if (!$Commit -and (Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path .git)) {
         $Commit = git rev-parse HEAD
         if ($LASTEXITCODE -or (git status --porcelain)) { throw "Use a clean clone" }

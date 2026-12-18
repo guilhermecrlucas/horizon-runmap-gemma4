@@ -1,6 +1,7 @@
 """Compare all FP32 logit bits at each teacher-forced position."""
 
 import hashlib
+import os
 import time
 from contextlib import ExitStack
 
@@ -82,7 +83,10 @@ def run(model, full, log, *, reserve_slots=1):
     if len(rows) != 17 or len({r["id"] for r in rows}) != 17:
         raise ValueError("Incomplete oracle")
     host = torch.empty((128, 262144), dtype=torch.float32, pin_memory=True)
-    for c in ((32768, 8192, 16384) if full else (32768,)):
+    quick = int(os.getenv("HORIZON_SELFTEST_CONTEXT", "32768"))
+    if quick not in (8192, 16384, 32768):
+        raise ValueError("HORIZON_SELFTEST_CONTEXT must be 8192, 16384 or 32768")
+    for c in ((32768, 8192, 16384) if full else (quick,)):
         with ExitStack() as stack:
             session = Session(stack, c, False, log, reserve_slots=reserve_slots)
             session.boundary()
