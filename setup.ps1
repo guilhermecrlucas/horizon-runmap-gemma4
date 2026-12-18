@@ -9,12 +9,12 @@ try {
         if ($release.owner -ieq 'owner' -or $release.repo -ieq 'repo') {
             throw "Set owner and repo in release.json before publishing, or use -BinZip with a local archive."
         }
-        foreach ($part in @($release.owner, $release.repo)) {
-            if ($part -notmatch '^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$') { throw "Invalid GitHub owner or repository" }
+        foreach ($part in @($release.owner, $release.repo, $release.tag, $release.archive)) {
+            if ($part -notmatch '^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$') { throw "Invalid GitHub owner, repository, tag or archive" }
         }
-        $url = "https://github.com/$($release.owner)/$($release.repo)/releases/download/preview-v0.1/bin-win-x64-sm120.zip"
+        $url = "https://github.com/$($release.owner)/$($release.repo)/releases/download/$($release.tag)/$($release.archive)"
         New-Item -ItemType Directory -Force -Path .cache | Out-Null
-        $archive = Join-Path $PSScriptRoot ".cache/bin-win-x64-sm120.zip"
+        $archive = Join-Path $PSScriptRoot ".cache/$($release.archive)"
         Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
     }
     $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
