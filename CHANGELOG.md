@@ -8,6 +8,10 @@
 - Local attention shares key loads between paired query heads. Global attention unrolls the partial reduction loop. The original RC.1 build changed two DLLs relative to v0.2.1, namely `decode/attention.dll` and `decoding.dll`.
 - Run `.\setup.cmd` to build and check all 34 native libraries locally. Setup can resume downloads, repair an installation and verify an existing or downloaded model.
 
+### Measured changes from v0.1
+
+On the [100-question GSM8K run](results/preview-v0.2.2/table.md), v0.2.2 reproduced all 100 v0.1 answers and cut the sum of loaded-session call times from 312.08 s to 210.55 s. Median time to first visible text fell from 872 ms to 265 ms. Peak process working set fell from 41.55 GiB to 16.22 GiB.
+
 ### Candidate history
 
 `preview-v0.2.2-rc.1` introduced the single-graph attention changes. Its [record](results/preview-v0.2.2-rc.1/candidate.json) retains the review status at capture. `preview-v0.2.2-rc.2` introduced the server, shared greedy generation, text-part handling and required-log failure handling. The v0.2.2 preview adds cancellation diagnostics, recovery checks and workspace preparation. Earlier timings belong to their original builds.

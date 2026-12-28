@@ -22,11 +22,23 @@ v0.2.1 moved the global switch from 4,096 to 512 positions. Above 512 the [globa
 
 Separate loading and startup prime from queueing and request timing. Time to first token (TTFT) inside the engine excludes startup and does not measure first displayed text. Decode rate is (N − 1) divided by seconds after the first token. Overall rate is N divided by total request seconds. Report each median separately. JSON delivers a complete response. An initial streaming role event contains no text.
 
+## Measuring natural responses
+
+The [v0.2.2 comparison](../results/preview-v0.2.2/table.md) measured a persistent session per runtime and block. One user turn started with the same pre-tokenized IDs on all three paths. Each call reset the conversation while keeping the native expert cache policy. All 100 evaluation inputs were 38–135 tokens long and used Horizon's short path.
+
+The external timer starts before `requests.chat` for Horizon and before building the local streaming `/completion` request for llama.cpp. It ends on return or completion of the HTTP read. Horizon writes to an in-memory collector. First visible text is the first non-whitespace emission on either path. The benchmark times these two interfaces with the model loaded. It excludes tokenization and startup. For an HTTP client of Horizon, see the [server guide](SERVER.md).
+
+In v0.1, each [chat request](https://github.com/guilhermecrlucas/horizon-runmap-gemma4/blob/a12f8d0bdbc971412fcbfb1715a797822b71e438/horizon_gemma4/requests.py#L50-L62) ran a synthetic prefill before the internal timer started. The external measurements include that work. v0.2.2 defaults to [variant B](../horizon_gemma4/requests.py) and primes the session at startup. Across the same 100 answers, 41.05 s of the 101.53 s saved fell in decode, 36.75 s in the internal time to first token and 23.74 s outside the internal timer. These are time intervals rounded independently. Several parts of the runtime changed together.
+
+Process startup covers launch through readiness, including loading, initialization and the session prime where applicable. The benchmark verified the shared GGUF before the runs. It left the operating system page cache intact. Peak working set includes startup and differs from total system RAM or a minimum hardware requirement.
+
 ## Numerical checks
 
 [Self-test inputs](../horizon_gemma4/data/ORIGINS.md) use prescribed continuations. Class A compares FP32 logit bits at those positions. Record actual capacities and memory guards separately. Skipped capacities remain untested. The archived zero-slot references require no live zero-slot run. The [v0.1 receipts](../results/preview-v0.1/evidence.json) address top-choice agreement with a separate Q8_0 reference and retrieval. Neither check establishes semantic accuracy or completeness of a free response. A length stop can truncate an answer. Floating-point buffers derived from low-bit weights cannot recover the original checkpoint.
 
 ## Public protocol
+
+This section describes the historical fixed-length benchmark. The [natural-response study](#measuring-natural-responses) has its own timing boundaries.
 
 The historical [v0.2 report](../results/preview-v0.2/table.md) uses identical input IDs and one UD-Q4_K_M GGUF across arms. Internal arithmetic can differ. Two process blocks reverse the arm order. Each cell excludes one warmup per block and measures ten requests for 128 outputs or five for 512. Greedy generation suppresses end markers. Horizon retains expert cache history and measures synchronized host boundaries. llama.cpp b13077 reports internal prompt and generation times without HTTP.
 

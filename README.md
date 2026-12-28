@@ -60,17 +60,23 @@ Keep the source and installation folders in place. Rerun `.\setup.cmd` to resume
 
 ## Performance on the RTX 5070
 
-In the **v0.2 benchmark**, Horizon generated 512 tokens from a 4,096-token prompt in **6.01 seconds**. The faster of two tuned llama.cpp b13077 profiles took **12.53 seconds** on the same PC with the same UD-Q4_K_M file.
+**With Gemma loaded, Horizon v0.2.2 finished first on 97 of 100 questions** against llama.cpp b13077 with its MoE cache enabled. We tested short English math questions from GSM8K and let each answer finish naturally.
 
-| Median for 4,096 input and 512 output tokens | Horizon v0.2 | llama.cpp P | llama.cpp D |
+Horizon used **21.36% less time per answer** than llama.cpp CD and **33.86% less** than Horizon v0.1 by the geometric mean of paired times. The two Horizon versions produced identical text and token IDs on all 100 questions.
+
+| Same Gemma 4 GGUF on one PC | Horizon v0.1 | Horizon v0.2.2 | llama.cpp CD |
 |---|---:|---:|---:|
-| Time to first token | 0.967 s | 1.215 s | 1.996 s |
-| Decode after the first token | 101.41 tok/s | 42.44 tok/s | 48.55 tok/s |
-| Total generation time | 6.006 s | 13.256 s | 12.533 s |
+| First visible text, median | 872 ms | 265 ms | 263 ms |
+| Complete response, median | 3.009 s | **2.027 s** | 2.560 s |
+| Complete response, p95 | 4.802 s | **3.547 s** | 4.556 s |
+| Decode after first token | 94.74 tok/s | **115.88 tok/s** | 88.30 tok/s |
+| Peak process working set | 41.55 GiB | 16.22 GiB | 15.03 GiB |
+| Correct final answers | 99/100 | 99/100 | 98/100 |
+| Time to open a session, median | 56.77 s | 27.09 s | 5.28 s |
 
-Across seven workloads, Horizon’s generation speedup ranged from **1.53× to 2.09×**. Horizon returned the first token sooner at 4,096 inputs and above. llama.cpp returned it sooner at 125 and 749 inputs. These medians cover warm requests and exclude startup. P favors prompt processing and D favors decode.
+CD was the fastest of three cache profiles on 12 separate calibration questions. Horizon used local Python calls and llama.cpp streamed over loopback HTTP. Response times start with the input tokens ready. Startup is measured separately. On the 49 questions where v0.2.2 and CD produced identical text, Horizon finished first on all 49.
 
-[All seven workloads](results/preview-v0.2/table.md) · [Method and timing boundaries](docs/TECHNICAL.md#public-protocol) · [Earlier builds](docs/HISTORY.md) · [Changelog](CHANGELOG.md)
+[Results and per-question data](results/preview-v0.2.2/table.md) · [Timing method](docs/TECHNICAL.md#measuring-natural-responses) · [Earlier fixed-length benchmarks](docs/HISTORY.md) · [Changelog](CHANGELOG.md)
 
 ## Credits and terms
 

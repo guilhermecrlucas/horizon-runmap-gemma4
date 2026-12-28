@@ -1,6 +1,12 @@
 # Reading the development evidence
 
-The tables below cover v0.1, v0.2 and the v0.2.2-rc.1 attention experiment. Each table identifies its own build and workload.
+## Natural responses in v0.2.2
+
+The [100-question comparison](../results/preview-v0.2.2/table.md) ran both released Horizon versions and llama.cpp b13077 on the same RTX 5070. Each question used the same input IDs. Responses ended naturally. Horizon v0.1 took 18.90% more time than llama.cpp CD on a paired geometric basis. v0.2.2 took 21.36% less. Both Horizon versions returned exactly the same 100 answers.
+
+## Fixed-length workloads in v0.2
+
+The [earlier comparison](../results/preview-v0.2/table.md) set the response length in advance. With 4,096 input and 512 output tokens, median generation time was 6.006 s for Horizon v0.2, 13.256 s for llama.cpp P and 12.533 s for D. The 1.53–2.09× range across seven workloads belongs to that comparison. The 100-question study uses a different input population, stopping rule, timing boundary and cache configuration.
 
 ## Decode history
 
@@ -8,7 +14,7 @@ The [v0.1 table](../results/preview-v0.1/table.md) and [v0.2 table](../results/p
 
 ## Comparator selection
 
-The v0.2 [table](../results/preview-v0.2/table.md) compares two llama.cpp b13077 profiles selected for different phases. A previous sweep used other CPU placements and memory screens. Neither a later expert-cache configuration nor earlier development settings are part of these tables. See the [protocol](TECHNICAL.md#public-protocol).
+The v0.2 [table](../results/preview-v0.2/table.md) compares two llama.cpp b13077 profiles selected for different phases. A previous sweep used other CPU placements and memory screens. P and D ran without an expert cache. The later natural-response study selected CD with a 6,208 MiB expert cache budget on a separate calibration set. See the [fixed-length protocol](TECHNICAL.md#public-protocol).
 
 ## Host-to-device copies
 
