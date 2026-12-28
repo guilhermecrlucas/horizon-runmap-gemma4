@@ -27,14 +27,12 @@ class DeviceDecoder(CachedDecoder):
         self.loop = ptr()
         for pool in self.pools:
             pool.state = torch.zeros(274, device="cuda", dtype=torch.int32)
-            pool.host_addr = []
-            for src in pool.host:
-                addr = ptr()
-                check(cuda.cudaHostGetDevicePointer(C.byref(addr), src.data_ptr(), 0))
-                pool.host_addr.append(addr.value)
+            pool.host_addr = [src.device_ptr for src in pool.host]
         self.reset()
 
     def require_stream(self):
+        if self.closed:
+            raise RuntimeError("Decoder closed")
         if torch.cuda.current_stream().cuda_stream != self.cstream:
             raise RuntimeError("use the decoder's construction stream")
 
@@ -157,8 +155,12 @@ class DeviceDecoder(CachedDecoder):
         torch.argmax(logits.view(-1, 1), dim=0, out=self.token_id)
 
     def close(self):
+        self.closed = True
         if getattr(self, "loop", None):
             torch.cuda.synchronize()
             check(cuda.cudaGraphExecDestroy(self.loop))
             self.loop = ptr()
+        if hasattr(self, "graph"):
+            self.graph.reset()
+            del self.graph
         super().close()

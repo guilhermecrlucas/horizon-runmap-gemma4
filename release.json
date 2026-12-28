@@ -1,6 +1,251 @@
 {
-  "schema": 1,
-  "owner": "guilhermecrlucas",
-  "repo": "horizon-runmap-gemma4",
-  "sha256": "0dae0245492dec0260f75f6cb87f0dbfeeed253d70129f7796ec22ef0e47ff55"
+  "schema": 3,
+  "mode": "local",
+  "base_source_sha256": "1e72dee5328e89c0ac671b3ddc44ae099d7856356f1d6d8769c94a7304ee9772",
+  "wheels": [
+    {
+      "file": "markupsafe-3.0.3-cp313-cp313-win_amd64.whl",
+      "size": 15113,
+      "url": "https://files.pythonhosted.org/packages/05/73/c4abe620b841b6b791f2edc248f556900667a5a1cf023a6646967ae98335/markupsafe-3.0.3-cp313-cp313-win_amd64.whl",
+      "sha256": "9a1abfdc021a164803f4d485104931fb8f8c1efd55bc6b748d2f5774e78b62c5"
+    },
+    {
+      "file": "certifi-2025.7.9-py3-none-any.whl",
+      "size": 159230,
+      "url": "https://files.pythonhosted.org/packages/66/f3/80a3f974c8b535d394ff960a11ac20368e06b736da395b551a49ce950cce/certifi-2025.7.9-py3-none-any.whl",
+      "sha256": "d842783a14f8fdd646895ac26f719a061408834473cfc10203f6a575beb15d39"
+    },
+    {
+      "file": "charset_normalizer-3.4.2-cp313-cp313-win_amd64.whl",
+      "size": 105641,
+      "url": "https://files.pythonhosted.org/packages/e9/b0/0200da600134e001d91851ddc797809e2fe0ea72de90e09bec5a2fbdaccb/charset_normalizer-3.4.2-cp313-cp313-win_amd64.whl",
+      "sha256": "aa6af9e7d59f9c12b33ae4e9450619cf2488e2bbe9b44030905877f0b2324980"
+    },
+    {
+      "file": "colorama-0.4.6-py2.py3-none-any.whl",
+      "size": 25335,
+      "url": "https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl",
+      "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"
+    },
+    {
+      "file": "filelock-3.29.0-py3-none-any.whl",
+      "size": 39812,
+      "url": "https://files.pythonhosted.org/packages/81/47/dd9a212ef6e343a6857485ffe25bba537304f1913bdbed446a23f7f592e1/filelock-3.29.0-py3-none-any.whl",
+      "sha256": "96f5f6344709aa1572bbf631c640e4ebeeb519e08da902c39a001882f30ac258"
+    },
+    {
+      "file": "fsspec-2026.2.0-py3-none-any.whl",
+      "size": 202505,
+      "url": "https://files.pythonhosted.org/packages/e6/ab/fb21f4c939bb440104cc2b396d3be1d9b7a9fd3c6c2a53d98c45b3d7c954/fsspec-2026.2.0-py3-none-any.whl",
+      "sha256": "98de475b5cb3bd66bedd5c4679e87b4fdfe1a3bf4d707b151b3c07e58c9a2437"
+    },
+    {
+      "file": "gguf-0.19.0-py3-none-any.whl",
+      "size": 118475,
+      "url": "https://files.pythonhosted.org/packages/b3/bb/d71d6da82763528c2c2ed6b59a9d6142c6595545a4c448e2085d155e88c2/gguf-0.19.0-py3-none-any.whl",
+      "sha256": "70bcd10edfe697fb2dad6e40af2234b9d8ece9a41a99761405121ebda1c3c1cd"
+    },
+    {
+      "file": "idna-3.10-py3-none-any.whl",
+      "size": 70442,
+      "url": "https://files.pythonhosted.org/packages/76/c6/c88e154df9c4e1a2a66ccf0005a88dfb2650c1dffb6f5ce603dfbd452ce3/idna-3.10-py3-none-any.whl",
+      "sha256": "946d195a0d259cbba61165e88e65941f16e9b36ea6ddb97f00452bae8b1287d3"
+    },
+    {
+      "file": "jinja2-3.1.6-py3-none-any.whl",
+      "size": 134899,
+      "url": "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl",
+      "sha256": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67"
+    },
+    {
+      "file": "mpmath-1.3.0-py3-none-any.whl",
+      "size": 536198,
+      "url": "https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl",
+      "sha256": "a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c"
+    },
+    {
+      "file": "networkx-3.6.1-py3-none-any.whl",
+      "size": 2068504,
+      "url": "https://files.pythonhosted.org/packages/9e/c9/b2622292ea83fbb4ec318f5b9ab867d0a28ab43c5717bb85b0a5f6b3b0a4/networkx-3.6.1-py3-none-any.whl",
+      "sha256": "d47fbf302e7d9cbbb9e2555a0d267983d2aa476bac30e90dfbe5669bd57f3762"
+    },
+    {
+      "file": "numpy-2.3.1-cp313-cp313-win_amd64.whl",
+      "size": 12731565,
+      "url": "https://files.pythonhosted.org/packages/dd/c8/beaba449925988d415efccb45bf977ff8327a02f655090627318f6398c7b/numpy-2.3.1-cp313-cp313-win_amd64.whl",
+      "sha256": "8d5ee6eec45f08ce507a6570e06f2f879b374a552087a4179ea7838edbcbfa42"
+    },
+    {
+      "file": "nvidia_ml_py-13.610.43-py3-none-any.whl",
+      "size": 53163,
+      "url": "https://files.pythonhosted.org/packages/23/45/caa600acfab94560807a20a64b5830d2cd3c3202b7f1328644d70b7d6bd8/nvidia_ml_py-13.610.43-py3-none-any.whl",
+      "sha256": "f13c72698edef492f985cc225f14faafe68ae065a2e407f45bdf6f4b9b43fde8"
+    },
+    {
+      "file": "psutil-7.2.2-cp37-abi3-win_amd64.whl",
+      "size": 137737,
+      "url": "https://files.pythonhosted.org/packages/b4/90/e2159492b5426be0c1fef7acba807a03511f97c5f86b3caeda6ad92351a7/psutil-7.2.2-cp37-abi3-win_amd64.whl",
+      "sha256": "eb7e81434c8d223ec4a219b5fc1c47d0417b12be7ea866e24fb5ad6e84b3d988"
+    },
+    {
+      "file": "PyYAML-6.0.2-cp313-cp313-win_amd64.whl",
+      "size": 156446,
+      "url": "https://files.pythonhosted.org/packages/fa/de/02b54f42487e3d3c6efb3f89428677074ca7bf43aae402517bc7cca949f3/PyYAML-6.0.2-cp313-cp313-win_amd64.whl",
+      "sha256": "8388ee1976c416731879ac16da0aff3f63b286ffdd57cdeb95f3f2e085687563"
+    },
+    {
+      "file": "requests-2.32.4-py3-none-any.whl",
+      "size": 64847,
+      "url": "https://files.pythonhosted.org/packages/7c/e4/56027c4a6b4ae70ca9de302488c5ca95ad4a39e190093d6c1a8ace08341b/requests-2.32.4-py3-none-any.whl",
+      "sha256": "27babd3cda2a6d50b30443204ee89830707d396671944c998b5975b031ac2b2c"
+    },
+    {
+      "file": "setuptools-81.0.0-py3-none-any.whl",
+      "size": 1062021,
+      "url": "https://files.pythonhosted.org/packages/e1/e3/c164c88b2e5ce7b24d667b9bd83589cf4f3520d97cad01534cd3c4f55fdb/setuptools-81.0.0-py3-none-any.whl",
+      "sha256": "fdd925d5c5d9f62e4b74b30d6dd7828ce236fd6ed998a08d81de62ce5a6310d6"
+    },
+    {
+      "file": "sympy-1.14.0-py3-none-any.whl",
+      "size": 6299353,
+      "url": "https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl",
+      "sha256": "e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5"
+    },
+    {
+      "file": "tqdm-4.67.3-py3-none-any.whl",
+      "size": 78374,
+      "url": "https://files.pythonhosted.org/packages/16/e1/3079a9ff9b8e11b846c6ac5c8b5bfb7ff225eee721825310c91b3b50304f/tqdm-4.67.3-py3-none-any.whl",
+      "sha256": "ee1e4c0e59148062281c49d80b25b67771a127c85fc9676d3be5f243206826bf"
+    },
+    {
+      "file": "typing_extensions-4.14.1-py3-none-any.whl",
+      "size": 43906,
+      "url": "https://files.pythonhosted.org/packages/b5/00/d631e67a838026495268c2f6884f3711a15a9a2a96cd244fdaea53b823fb/typing_extensions-4.14.1-py3-none-any.whl",
+      "sha256": "d1e1e3b58374dc93031d6eda2420a48ea44a36c2b4766a4fdeb3710755731d76"
+    },
+    {
+      "file": "urllib3-2.5.0-py3-none-any.whl",
+      "size": 129795,
+      "url": "https://files.pythonhosted.org/packages/a7/c2/fe1e52489ae3122415c51f387e221dd0773709bad6c6cdaa599e8a2c5185/urllib3-2.5.0-py3-none-any.whl",
+      "sha256": "e6b01673c0fa6a13e374b50871808eb3bf7046c4b125b216f6bf1cc604cff0dc"
+    },
+    {
+      "file": "torch-2.11.0+cu128-cp313-cp313-win_amd64.whl",
+      "size": 2753196039,
+      "url": "https://download-r2.pytorch.org/whl/cu128/torch-2.11.0%2Bcu128-cp313-cp313-win_amd64.whl",
+      "sha256": "6f367e62fd81b75cdf23ca4b75ced834d2db2cf98d1588ac935bde345de9de23"
+    }
+  ],
+  "tools": [
+    {
+      "file": "cmake-4.3.1-py3-none-win_amd64.whl",
+      "size": 41267090,
+      "url": "https://files.pythonhosted.org/packages/2a/2a/a8db7d73a6941e9d4a177011137378b222cd6dcec383f1998f3594c73a0c/cmake-4.3.1-py3-none-win_amd64.whl",
+      "sha256": "73fb3851fe760b0395983c5d3dd6da2364b1ce324f8546aee2078d162d96005a"
+    },
+    {
+      "file": "ninja-1.13.0-py3-none-win_amd64.whl",
+      "size": 309975,
+      "url": "https://files.pythonhosted.org/packages/29/45/c0adfbfb0b5895aa18cec400c535b4f7ff3e52536e0403602fc1a23f7de9/ninja-1.13.0-py3-none-win_amd64.whl",
+      "sha256": "fb8ee8719f8af47fed145cced4a85f0755dd55d45b2bddaf7431fa89803c5f3e"
+    }
+  ],
+  "sources": [
+    {
+      "file": "9b2d8001a3c9a1451e5de7cc480833801b8f4b82.zip",
+      "size": 43499558,
+      "sha256": "fa322c56563a1baa765dd9b40986e83ef5945452af927fb617789a39e6f59c90",
+      "url": "https://codeload.github.com/ggml-org/llama.cpp/zip/9b2d8001a3c9a1451e5de7cc480833801b8f4b82"
+    },
+    {
+      "file": "d81235049384534c167caea52b85a694f6103d14.zip",
+      "size": 39989285,
+      "sha256": "189091a7ca977fc2d4eb021c2f39a589011cd4bc96360291261569eb85c6dbaf",
+      "url": "https://codeload.github.com/ggml-org/llama.cpp/zip/d81235049384534c167caea52b85a694f6103d14"
+    }
+  ],
+  "assisted": {
+    "vs": {
+      "file": "vs_Community.exe",
+      "size": 6027432,
+      "sha256": "7c8f3de867c57aa86d7f0b159420173b2ed8fece62848e90ffcf093759dd0890",
+      "url": "https://download.visualstudio.microsoft.com/download/pr/9c7f87fc-cb71-46b9-8031-d25fdb20ff5a/7c8f3de867c57aa86d7f0b159420173b2ed8fece62848e90ffcf093759dd0890/vs_Community.exe"
+    },
+    "VC": {
+      "file": "VC_redist.x64.exe",
+      "size": 18863152,
+      "sha256": "7aca0477c32519e54d888102ecf02495c8c05f83d61858a73bf75958ddc29835",
+      "url": "https://download.visualstudio.microsoft.com/download/pr/c5d455ba-0384-409f-a5c4-c8faba4b0205/7ACA0477C32519E54D888102ECF02495C8C05F83D61858A73BF75958DDC29835/VC_redist.x64.exe"
+    }
+  },
+  "source_parent_sha256": "8990d957188869442cfb3f3a488d7061ea34eb0ac6c7b43bf5f59e59ca9c58c6",
+  "cuda": {
+    "version": "12.8.1",
+    "manifest": "https://developer.download.nvidia.com/compute/cuda/redist/redistrib_12.8.1.json",
+    "manifest_sha256": "249e28a83008d711d5f72880541c8be6253f6d61608461de4fcb715554a6cf17",
+    "archives": [
+      {
+        "id": "cuda_cccl",
+        "file": "cuda_cccl-windows-x86_64-12.8.90-archive.zip",
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cccl/windows-x86_64/cuda_cccl-windows-x86_64-12.8.90-archive.zip",
+        "size": 2911311,
+        "sha256": "bd8548fa1ae82f92910bebc3079e14bd58c5a92aa64596d46bd610a478cb39d7",
+        "unpacked": 11795018,
+        "members": 1660
+      },
+      {
+        "id": "cuda_cudart",
+        "file": "cuda_cudart-windows-x86_64-12.8.90-archive.zip",
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-12.8.90-archive.zip",
+        "size": 3037735,
+        "sha256": "4a39058fd8519444a81cfc7ae055d136f48d1a31ffa41ae255b35b2edd61e13b",
+        "unpacked": 10526246,
+        "members": 113
+      },
+      {
+        "id": "cuda_nvcc",
+        "file": "cuda_nvcc-windows-x86_64-12.8.93-archive.zip",
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvcc/windows-x86_64/cuda_nvcc-windows-x86_64-12.8.93-archive.zip",
+        "size": 120912792,
+        "sha256": "9fdc70b4271ed9aad4d64cd7076a7d96ec36512d074b9995fe638de669197391",
+        "unpacked": 353389430,
+        "members": 57
+      },
+      {
+        "id": "cuda_nvml_dev",
+        "file": "cuda_nvml_dev-windows-x86_64-12.8.90-archive.zip",
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvml_dev/windows-x86_64/cuda_nvml_dev-windows-x86_64-12.8.90-archive.zip",
+        "size": 138595,
+        "sha256": "8504c77c1f28def5d66d7f1c71003bcf02083935c8d490e3538a1dda683222b7",
+        "unpacked": 855898,
+        "members": 16
+      },
+      {
+        "id": "libcublas",
+        "file": "libcublas-windows-x86_64-12.8.4.1-archive.zip",
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/libcublas/windows-x86_64/libcublas-windows-x86_64-12.8.4.1-archive.zip",
+        "size": 563660944,
+        "sha256": "57a470112cec7e112c95253dde8b3c7184d795dbd92b0bde77a4cb7f8c94c8aa",
+        "unpacked": 791648738,
+        "members": 24
+      },
+      {
+        "id": "cuda_nvtx",
+        "file": "cuda_nvtx-windows-x86_64-12.8.90-archive.zip",
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvtx/windows-x86_64/cuda_nvtx-windows-x86_64-12.8.90-archive.zip",
+        "size": 65837,
+        "sha256": "38dbd5941537fcb359137f26fe31b4e3528c504cc2a55fa10a9baaf0ff006187",
+        "unpacked": 292773,
+        "members": 21
+      }
+    ]
+  },
+  "python": {
+    "version": "3.13.17",
+    "exe_sha256": "7c2fc2b303a4ee3cc14cc17b47bc6e8bca98c78792edd123b846a560da44b203",
+    "file": "python.3.13.17.nupkg",
+    "size": 14826465,
+    "sha256": "dce409744b088f94c6e37ba41f8100c384c27e029e843237364c602d30d475e5",
+    "url": "https://api.nuget.org/v3-flatcontainer/python/3.13.17/python.3.13.17.nupkg"
+  }
 }

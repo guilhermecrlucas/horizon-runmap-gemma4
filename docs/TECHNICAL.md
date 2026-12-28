@@ -1,53 +1,63 @@
-# How an expert cache changes single-user Gemma 4 inference
+# Horizon RunMap · Technical notes for v0.2.2
 
-**2026-12-13 UTC** · NVIDIA GeForce RTX 5070 (12,227 MiB, driver 610.88), Intel Core i7-14700, 20 cores / 28 threads, 63.77 GiB usable RAM, Windows 11 Professional 10.0.26300.9974. Horizon RunMap ran with Python 3.13.5 and PyTorch 2.11.0+cu128. It automatically set S, the number of expert slots per layer kept in VRAM, to 58 for all measured requests. llama.cpp b13077 Windows CUDA 13.5. P uses -b/-ub 2048, -ncmoe 20 and -t/-tb 20. D uses -b/-ub 512, -ncmoe 16 and -t/-tb 28. Both use -ngl 99, -c 32768, -fa on, --load-mode none (mmap off) and one server slot.
+## Opening a session
 
-The timing log records build `75ae9ab`, made before this repository's history was rewritten for publication. Its source matches commit `6997378` here. The Release uses DLLs rebuilt from the same source and requalified (≤0.45% total-time change); the original binary hashes remain in the log. The separate requalification test used 56 slots per layer and five measured requests at each of 125, 4,096 and 32,000 input tokens, with 128 output tokens per request. The percentage is the largest absolute change in median total time across those three lengths.
+The loader authenticates the external GGUF. Gate/up storage defaults to 30 host blocks. Pinned RAM, process commit, board-wide free VRAM and the Windows local budget measure different resources. Automatic capacity caps the initial estimate at 63 slots per layer before subtracting `--reserve-slots` (default 1). At least 17 slots must fit. [Virtual memory management](../horizon_gemma4/vmm.py) can adjust physical backing at request boundaries while preserving graph addresses.
 
-## Start with the cost of one request
+The fixed workspace prepares 125 and 256 token shapes. [Session startup](../horizon_gemma4/session.py) also primes with the smaller of 32,000 and context minus 128 synthetic tokens. During that prime, a 94 MiB compatibility block must fit in the existing 448 MiB arena. The check cannot guarantee freedom from later fragmentation.
 
-The first token and the next hundred tokens ask different things of a machine. Prefill processes the prompt in parallel. In decode, every new token depends on the previous choice. A system can finish a response sooner even when its first token arrives later. That distinction shaped both the implementation and the benchmark.
+## Routing and shared products
 
-For 125 inputs and 128 outputs in the public run, Horizon took a median 0.347 s to deliver the first token and 1.563 s overall. The decode-oriented llama.cpp profile took 0.249 s and 2.687 s respectively. With 32,000 inputs and 512 outputs the corresponding totals were 13.075 s and 26.480 s. [Request-level measurements](../results/preview-v0.1/requests.jsonl) include all warmups.
+A [warp](../native/acquire_warp.cuh) protects hits before assigning victims. The [GPU directory](../native/device_cache.cu) tracks residency. Shared and routed products use separate streams with an event before the join. The graph includes greedy selection. The expert cache can carry over between calls. Conversation KV does not.
 
-The [development measurements](HISTORY.md#decode-history) trace the early eager decoder through the graph-based candidate. Those historical tests used different inputs and memory settings. The public measurements below come from a single frozen build. They do not establish a speedup factor between generations of the code.
+Through 191 formatted tokens the shared path uses decode machinery. At 192 the native layer sweep takes over, with compatibility arithmetic through 2,048. The sweep invalidates overwritten slots. Refilling them on demand can increase early decode misses. Copy counters omit mapped reads.
 
-## The capacity problem
+## Global attention above 512 positions
 
-A mixture-of-experts model activates a subset of its feed-forward weights for each token. The full bank still has to live somewhere. On a board that cannot hold the whole model, keeping a popular expert in VRAM can eliminate a host read on every subsequent hit. A faster matrix multiplication alone cannot remove that read. In development, losing slots to larger workspaces could erase a kernel-level gain. This is why the design treats VRAM capacity as a constraint on the algorithm. The public timings alone cannot locate a hardware bottleneck.
+v0.2.1 moved the global switch from 4,096 to 512 positions. Above 512 the [global kernels](../native/history_decoding.cu) form partial sums and combine them. The changed reduction order can alter logits and greedy text relative to v0.2. The single-graph RC.1 change unrolled the partial loop and paired query heads in [local attention](../native/decode_attention.cu). These changes are retained here.
 
-The [device directory](../native/device_cache.cu) resolves all routes for a layer. It stamps hits before choosing the oldest remaining entries for misses. That ordering prevents an early miss from evicting a hit needed later by the same token. A fill kernel reads packed weights from pinned host storage through UVA. The [stream schedule](../native/graph_overlap.cu) lets shared work and the resident partition run before the compute stream waits for missing experts. The GPU handles routing and replacement without a per-token Python decision.
+## Requests and timing
 
-The DP4A kernel in [fast.cu](../native/fast.cu) adapts `decode_dp4a.cu` from an external Horizon checkout (branch `perf/dp4a-9`, commit `8867af2838374a862a8e9452b26392fe7464c98d`).
+[Terminal chat](../horizon_gemma4/__main__.py) and the [server](../horizon_gemma4/server.py) default to variant B. After the initial session prime, each message runs one real prefill. Set `HORIZON_LAB_VARIANT=A` at startup to restore synthetic per-message prefill for diagnostics. Both use [greedy generation](../horizon_gemma4/requests.py). A server disconnect can be observed after prefill or after a collected block. Read [cancellation and failure handling](SERVER.md#scheduling-cancellation-and-failure) before retrying.
 
-The captured decode step includes the model head and greedy token choice. The graph loop advances token state on the device. A request boundary synchronizes outstanding work before changing capacity. [CUDA VMM](../horizon_gemma4/vmm.py) reserves the address range, then maps backing pages. The session subtracts a reserve from the tighter of NVML free space and Windows local-budget headroom. It never unmaps live staging regions. Shrinking invalidates retired directory entries. Growing restores backing before making slots eligible again.
+Separate loading and startup prime from queueing and request timing. Time to first token (TTFT) inside the engine excludes startup and does not measure first displayed text. Decode rate is (N − 1) divided by seconds after the first token. Overall rate is N divided by total request seconds. Report each median separately. JSON delivers a complete response. An initial streaming role event contains no text.
 
-On a shared Windows desktop a new process can receive a different budget even on the same card. Read the logged S for each request. DXGI non-local usage can include mapped host storage. It should not be interpreted as bytes transferred or evidence of paging.
+## Numerical checks
 
-## Why the prefill design changed
-
-The first comparison depended heavily on the llama.cpp settings. A sweep of batch size, CPU placement, thread count and mapping mode found a better long-prompt baseline. The apparent prefill advantage disappeared. That result changed the optimization target from a single token to a complete layer.
-
-The revised [native prefill](../native/prefill_native.cpp) began staging an expert bank once per layer across all prompt groups. Resident entries can be copied locally. Missing entries come from the host. The next layer's transfer overlaps the current layer's work, subject to stream dependencies. Contiguous staging lets the computation reuse ggml matrix kernels and flash attention. Restoring borrowed cache regions is part of the work. The [instrumented history](HISTORY.md#host-to-device-copies) separates explicit copies from estimates of total PCIe traffic.
-
-Short prompts retain a shared path. Above 256 tokens the native path takes over. Intermediate prompts through 2048 tokens retain compatibility arithmetic after a candidate failed a length-specific quality check. Floating-point execution buffers derived from quantized weights remain distinct from original floating-point checkpoint values. Q8_0 in the quality test is a separate reference file.
-
-## Numerical checks and promotion
-
-**Class A** requires exact FP32 logit bits under teacher forcing at frozen positions. The public selftest also checks tokenization and a first-token control. Reference hashes are independent of cache capacity. Skipping an inadmissible capacity leaves that point untested on this machine.
-
-**Class B** applies when arithmetic changes intentionally. On each suite the reference gives a top choice at each teacher-forced position. Horizon and the llama.cpp Q4_K_M control each either agree or disagree with Q8_0. McNemar's one-sided test uses positions where only one agrees. The prior gate screened for worse agreement in each length group and overall, with a separate retrieval test and arithmetic smoke. Failure to detect a decrease does not prove equivalence. The [quality table](../README.md#quality-against-q8_0) and [aggregate receipts](../results/preview-v0.1/evidence.json) describe the sealed candidate. This release did not rerun the private suites.
-
-The historical promotion rule used paired total time from prefill through output 128. A candidate needed a confidence interval wholly below zero at a target length and an upper bound on regression within two percent elsewhere, alongside memory and numerical checks. TTFT and decode explained the result. They did not independently decide it. The smaller 512-output panel in this preview is descriptive.
+[Self-test inputs](../horizon_gemma4/data/ORIGINS.md) use prescribed continuations. Class A compares FP32 logit bits at those positions. Record actual capacities and memory guards separately. Skipped capacities remain untested. The archived zero-slot references require no live zero-slot run. The [v0.1 receipts](../results/preview-v0.1/evidence.json) address top-choice agreement with a separate Q8_0 reference and retrieval. Neither check establishes semantic accuracy or completeness of a free response. A length stop can truncate an answer. Floating-point buffers derived from low-bit weights cannot recover the original checkpoint.
 
 ## Public protocol
 
-[The kit](../horizon_gemma4/preview.py) takes Portuguese, English, code and conversation inputs. It rotates spans inside each supplied record stream, keeping the question, template and exact length. These variants share material. They represent synthetic workloads and cannot estimate variation across all user prompts.
+The historical [v0.2 report](../results/preview-v0.2/table.md) uses identical input IDs and one UD-Q4_K_M GGUF across arms. Internal arithmetic can differ. Two process blocks reverse the arm order. Each cell excludes one warmup per block and measures ten requests for 128 outputs or five for 512. Greedy generation suppresses end markers. Horizon retains expert cache history and measures synchronized host boundaries. llama.cpp b13077 reports internal prompt and generation times without HTTP.
 
-The first block runs Horizon, P, D. The second runs D, P, Horizon. Every process gets one excluded warmup per cell. The measured requests split five and five for 128 outputs and three and two for 512. Horizon additionally primes the session and prepares each shape outside timing. Server prompt caching is disabled. The same ordered prompt digests are required across arms. Sampling was omitted because chat fixes the first token by argmax.
+[Profile P](../horizon_gemma4/preview.py) sets batch and microbatch to 2,048 with 20 CPU MoE layers and 20 threads. D uses 512, 16 and 28. [Both](../horizon_gemma4/official.py) request one server slot, 99 GPU layers, flash attention, fit off, `--load-mode none`, `--no-cache-prompt` and `--cache-ram 0`. No expert-cache size flag is passed. Treat synthetic variants as correlated. These timings exclude loading and cannot predict interactive latency.
 
-Horizon times the first host token and completion of the fixed output with stream synchronization. The comparator uses server prompt and prediction times, excluding transport. Decode divides output count minus one by elapsed time after the first token. Total includes both stages. The median of a sum need not equal the sum of the medians.
+## Comparison with v0.1
 
-The [report](../horizon_gemma4/report.py) checks prompt identity, arm order, lengths and timing arithmetic. It reports medians and linearly interpolated quartiles. Each confidence interval resamples entire matched prompt pairs 20,000 times with replacement and uses the percentile bounds of the mean total-time difference. Each prompt contributes one paired observation. Correlated synthetic variants and only two process blocks limit the interpretation.
+Change in Horizon median per cell, calculated from the archived request logs for v0.1 and v0.2 as 100 × (v0.2 / v0.1 − 1). Lower times and higher rates are better. These separate runs on the same PC include all changes between builds and any session effects.
 
-[Full results](../results/preview-v0.1/table.md) include board-wide NVML minima, process non-local readings, peak working set and separate startup clocks. A fresh Horizon process includes file verification, loading and warmup through first emitted byte. Server loading spans its own log markers. Neither experiment controls the OS file cache. No estimate here extends to another GPU, multiple users or a different checkpoint.
+| Input | Output | Total time | TTFT | Decode rate |
+|---:|---:|---:|---:|---:|
+| 125 | 128 | -4.64% | +7.31% | +8.48% |
+| 749 | 128 | -4.79% | -8.27% | +3.56% |
+| 4096 | 128 | -3.54% | -3.22% | +3.84% |
+| 16384 | 128 | -0.65% | +0.72% | +3.91% |
+| 32000 | 128 | +0.63% | +1.48% | +3.29% |
+| 4096 | 512 | -6.17% | -3.18% | +7.14% |
+| 32000 | 512 | -1.93% | +1.30% | +5.70% |
+
+## Binary provenance
+
+This local source build replaces the frozen binary installation procedure. It uses Python 3.13 x64, [22 locked packages](../requirements.lock) including PyTorch 2.11.0+cu128, Microsoft Visual Studio 2026 with v143 14.44, SDK 10.0.26100.0, the Visual C++ x64 runtime and CUDA Toolkit 12.8 Update 1 (12.8.93). A driver or Python runtime wheel cannot supply the compiler. Visual Studio 2026 is the reference host here. Check NVIDIA's [Windows guide](https://docs.nvidia.com/cuda/archive/12.8.1/cuda-installation-guide-microsoft-windows/) for its own support matrix.
+
+[Input pins](../release.json) cover Python 3.13.17 from NuGet, the two build tools, CUDA components, 22 wheels and two upstream archives. Setup uses private Python, CMake 4.3.1 and Ninja 1.13.0 regardless of system installations. It verifies the NuGet SHA-256, checks the Python Software Foundation signature on extraction and checks the executable digest on each setup. The wheel digests come from PyPI and the PyTorch index. Both GitHub archives were pinned on first HTTPS retrieval against the full revisions in the [notices](../THIRD_PARTY_NOTICES.md). A change in bytes requires review.
+
+Private NVIDIA tools come from six Windows x64 archives (including NVTX headers for CCCL instrumentation) in [NVIDIA's 12.8.1 manifest](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_12.8.1.json). The installer validates each download, preserves the individual LICENSE files in the archives and builds in a fresh scratch directory. The driver and the PyTorch runtime remain separate. The driver check inspects PE exports only. A successful check does not prove hardware compatibility.
+
+Setup discovers installed Microsoft tools through vswhere. If missing, it offers an explicit Community eligibility and terms prompt before using the signed Microsoft bootstrapper in passive mode. It requests v143 14.44, SDK 26100 and the x64 runtime. The official installer controls downstream payloads. A separate runtime dialog may be needed. Only Microsoft installers request elevation. Setup never reboots the machine. After a required restart, optional one-time resumption uses the current user's RunOnce entry only with consent. If unavailable, run `.\setup.cmd` again. Keep all local logs private.
+
+Builds request sm_120. Upstream selects 120a for the stock operators. The build replaces one MMQ object and adds the fused unit, then links 154 objects. To match the reference recipe, the f16/f16 ncols1_8-ncols2_8 CUDA image uses speed compression and the other 153 use size. It does not need Git or a developer terminal. The CUDA ABI detection program is disabled to avoid probing devices during configuration. CPU compiler checks still run.
+
+The active installation points to a Python environment and a validated application snapshot. A package change, lost installation or damaged file may require a new build. Setup checks the closed inventory, PE imports and exports, workspace copy and product manifest. Successful local builds retain a private repair copy and the generated recipe files. Inspect receipt.json and abi.json in the active application directory. The installer identifies source inputs by the SHA-256 of [the file inventory](../install/contents.json). It records the Git commit as `UNKNOWN` because the build also works from an extracted ZIP. Local checksums detect changes after compilation.
+
+For maintainers, run the isolated setup tests with Python 3.13 on Windows using `python -I -B install\test_setup.py` and `python -I -B install\test_private.py`. The optional SDK suite runs separately from the product environment. See [the input inventory](../horizon_gemma4/data/ORIGINS.md) for the test data and [the version history](HISTORY.md) for benchmark details.

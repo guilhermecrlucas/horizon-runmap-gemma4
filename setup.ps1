@@ -1,48 +1,14 @@
-param([string]$Wheelhouse, [string]$Commit, [string]$BinZip)
-$ErrorActionPreference = "Stop"
-if ($BinZip) { $BinZip = (Resolve-Path -LiteralPath $BinZip).ProviderPath }
-Push-Location $PSScriptRoot
-try {
-    $release = Get-Content -Raw -LiteralPath "release.json" | ConvertFrom-Json
-    $archive = $BinZip
-    if (!$archive) {
-        if ($release.owner -ieq 'owner' -or $release.repo -ieq 'repo') {
-            throw "Set owner and repo in release.json before publishing, or use -BinZip with a local archive."
-        }
-        foreach ($part in @($release.owner, $release.repo)) {
-            if ($part -notmatch '^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$') { throw "Invalid GitHub owner or repository" }
-        }
-        $url = "https://github.com/$($release.owner)/$($release.repo)/releases/download/preview-v0.1/bin-win-x64-sm120.zip"
-        New-Item -ItemType Directory -Force -Path .cache | Out-Null
-        $archive = Join-Path $PSScriptRoot ".cache/bin-win-x64-sm120.zip"
-        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
-    }
-    $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($hash -ne $release.sha256) { throw "Invalid native archive SHA-256" }
-    $bin = "bin/win-x64-sm120"
-    Expand-Archive -LiteralPath $archive -DestinationPath $bin -Force
-    foreach ($line in Get-Content "$bin/SHA256SUMS") {
-        $hash, $name = $line -split "  ", 2
-        if ((Get-FileHash -LiteralPath "$bin/$name" -Algorithm SHA256).Hash -ne $hash) { throw "Invalid DLL $name" }
-    }
-    Set-Content -Encoding ascii "$bin/archive.sha256" $release.sha256
-    if (!$Commit -and (Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path .git)) {
-        $Commit = git rev-parse HEAD
-        if ($LASTEXITCODE -or (git status --porcelain)) { throw "Use a clean clone" }
-    }
-    if (!$Commit) { $Commit = "UNKNOWN" }
-    Set-Content -Encoding ascii "$bin/commit.txt" $Commit
-    py -3.13 -m venv .venv
-    if ($LASTEXITCODE) { throw "Python 3.13 x64 required" }
-    $python = ".\.venv\Scripts\python.exe"
-    $index = @("--extra-index-url","https://download.pytorch.org/whl/cu128")
-    if ($Wheelhouse) { $index = @("--no-index","--find-links",$Wheelhouse) }
-    & $python -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes -r requirements.lock @index
-    if ($LASTEXITCODE) { throw "Installation failed" }
-    & $python -m pip check
-    if ($LASTEXITCODE) { throw "Dependency check failed" }
-    & $python -c "from horizon_gemma4.paths import check_native; print(check_native())"
-    if ($LASTEXITCODE) { throw "Native verification failed" }
-} finally {
-    Pop-Location
+# Compatibility entry point for Git users who still call the v0.1 installer.
+if ($args.Count -ne 0) {
+    [Console]::Error.WriteLine('Use .\setup.cmd without arguments for this version. For -Wheelhouse, -Commit or -BinZip, use the preview-v0.1 tag.')
+    exit 2
 }
+
+$installer = Join-Path $PSScriptRoot 'setup.cmd'
+if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
+    [Console]::Error.WriteLine('Missing setup.cmd. Restore the complete source package and run .\setup.cmd.')
+    exit 1
+}
+
+& $installer
+exit $LASTEXITCODE

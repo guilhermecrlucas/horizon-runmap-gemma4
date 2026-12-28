@@ -1,6 +1,7 @@
 """Check the selected NVIDIA adapter before reading the model."""
 
 import ctypes as C
+import os
 import sys
 from uuid import UUID
 
@@ -16,12 +17,23 @@ def classify(name, capability, size):
     return "certified" if name == "NVIDIA GeForce RTX 5070" else "experimental"
 
 
+def route_rows(sm_count):
+    """Select independent router rows per block at graph construction."""
+    setting = os.environ.get("HORIZON_ROUTE_ROWS")
+    if setting is None:
+        return 2 if sm_count <= 32 else 1
+    if setting not in ("1", "2"):
+        raise ValueError("HORIZON_ROUTE_ROWS must be 1 or 2")
+    return int(setting)
+
+
 def check():
     import torch
 
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA is unavailable. An sm_120 RTX GPU with at least 12 GB is required.")
     props = torch.cuda.get_device_properties(0)
+    route_rows(props.multi_processor_count)  # Reject invalid overrides before loading weights.
     status = classify(props.name, (props.major, props.minor), props.total_memory)
     nv.nvmlInit()
     try:
@@ -38,7 +50,7 @@ def check():
         )
     if psutil.virtual_memory().total < 60 * 2**30:
         print(
-            "Warning: insufficient RAM. Peak RSS on the reference RTX 5070 system was 41.4 GiB.",
+            "Warning: the published preview used 64 GiB RAM. Smaller hosts remain unqualified.",
             file=sys.stderr,
         )
     print(f"{props.name} ({status})", file=sys.stderr)

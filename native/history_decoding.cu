@@ -5,11 +5,13 @@
 #undef long_prefill
 
 constexpr int block_keys=256;
+// ordered_full reads each KV head once per query. Above this length partials + combine is faster.
+constexpr int ordered_limit=512;
 __global__ void partials(const float *q,const half *k,const half *v,const long long *position,
                          float *parts,int capacity) {
     int length=int(min(*position+1,(long long)capacity));
     int first=blockIdx.x*block_keys;
-    if(length<=4096 || first>=length) return;
+    if(length<=ordered_limit || first>=length) return;
     int kv=blockIdx.y,tid=threadIdx.x,warp=tid/32,lane=tid%32;
     int count=min(block_keys,length-first);
     __shared__ float query[8][512],scores[8][block_keys];
@@ -46,6 +48,9 @@ __global__ void partials(const float *q,const half *k,const half *v,const long l
     if(!lane) { base[warp*blocks*514+512]=peak; base[warp*blocks*514+513]=sum; }
     __syncthreads();
     float2 acc[8]={};
+    // Let the compiler issue several V loads ahead of the ordered accumulations.
+    // Keep one accumulator per output and the same 256-key reduction boundaries.
+    #pragma unroll 32
     for(int i=0;i<count;i++) {
         float2 x=__half22float2(reinterpret_cast<const half2*>(v+((first+i)*2+kv)*512)[tid]);
         #pragma unroll
@@ -63,7 +68,7 @@ __global__ void partials(const float *q,const half *k,const half *v,const long l
 
 __global__ void combine(const float *parts,float *out,const long long *pos,int capacity) {
     int n=int(min(*pos+1,(long long)capacity));
-    if(n<=4096) return;
+    if(n<=ordered_limit) return;
     int h=blockIdx.x,tid=threadIdx.x,count=(n+block_keys-1)/block_keys;
     const float *base=parts+h*(capacity/block_keys)*514;
     __shared__ float scale[128],den;
@@ -90,7 +95,7 @@ __global__ void combine(const float *parts,float *out,const long long *pos,int c
 extern "C" __declspec(dllexport) int flash_decode(const float *q,const half *k,const half *v,float *y,
         const long long *pos,float *scratch,float *parts,int capacity,cudaStream_t st) {
     if(capacity<8192 || capacity>32768 || capacity%block_keys) return cudaErrorInvalidValue;
-    ordered_full<512,8,16><<<16,512,4096*sizeof(float),st>>>(q,k,v,y,capacity,pos,scratch,true);
+    ordered_full<512,8,16><<<16,512,4096*sizeof(float),st>>>(q,k,v,y,capacity,pos,scratch,ordered_limit);
     partials<<<dim3(capacity/block_keys,2),256,0,st>>>(q,k,v,pos,parts,capacity);
     combine<<<16,256,0,st>>>(parts,y,pos,capacity);
     return cudaGetLastError();

@@ -1,6 +1,12 @@
 # Security policy
 
-We support Horizon RunMap `preview-v0.1`. The preview runs locally. The optional comparison server listens only on loopback.
+The maintainer reviews private GitHub security reports for `preview-v0.2.2` for 90 days from its publication date. There is no guaranteed response time or fix. Support for `preview-v0.1` continues.
+
+## Local access
+
+`serve` accepts text on loopback. Any local process with access to the port can submit work by default. Set `HORIZON_API_KEY` before launch to require a matching bearer token on `/v1/*`. Use a unique local value with at least 16 printable ASCII characters and no spaces. The health route remains open and exposes session and queue status. Requests use local HTTP. Do not forward the port, expose it through a proxy or tunnel, or use a real cloud credential. The optional comparison server also listens on loopback.
+
+The client resends history with each request. Protect client transcripts and diagnostic files. A failure writing required telemetry retires the session. Stop the process, fix the log destination and restart. See [the server guide](docs/SERVER.md) for request limits, cancellation and error handling.
 
 ## Reporting a vulnerability
 

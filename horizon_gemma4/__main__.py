@@ -14,7 +14,6 @@ from .paths import (
     check_native,
     fetch,
     model_path,
-    verify_model,
 )
 
 
@@ -54,9 +53,25 @@ def parser():
     bench.add_argument("--warmups", type=positive)
     bench.add_argument("--repeats", type=positive)
     bench.add_argument("--output", type=Path, default=Path("outputs/bench.jsonl"))
-    for command in (download, chat, test, bench):
+    serve = sub.add_parser(
+        "serve",
+        help="Keep the model loaded behind a local OpenAI-compatible API",
+        description="Serve the text subset of OpenAI Chat Completions on loopback, one greedy request at a time. "
+        "Set HORIZON_API_KEY to require a local bearer key.",
+    )
+    serve.add_argument("--host", default="127.0.0.1", help="127.0.0.1 (default), ::1 or localhost")
+    serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("--context", choices=CONTEXTS, type=int, default=32768)
+    serve.add_argument("--max-queue", type=positive, default=4, help="Waiting requests besides the running one")
+    serve.add_argument("--queue-timeout", type=positive, default=300, help="Seconds a request may wait")
+    for command in (download, chat, test, bench, serve):
         command.add_argument("--gguf", type=Path, help="Use a verified local GGUF")
-    for command in (chat, test):
+    for command in (chat, test, bench, serve):
+        command.add_argument(
+            "--reserve-slots", type=int, choices=range(47), default=1, metavar="N",
+            help="Leave N extra expert slots per layer free in automatic mode (0–46, default 1).",
+        )
+    for command in (chat, test, serve):
         command.add_argument("--log", type=Path, help="New JSONL telemetry file")
     return p
 
@@ -67,6 +82,9 @@ def validate(n, limit, context):
 
 
 def main():
+    from .ram import current
+
+    trace = current()
     sys.stdout.reconfigure(encoding="utf-8")
     args = parser().parse_args()
     if args.command == "fetch":
@@ -79,8 +97,8 @@ def main():
     if args.command == "bench":
         if args.preview:
             if (args.warmups or args.repeats or args.threads_prefill != 20
-                    or args.threads_decode != 28):
-                raise ValueError("--preview uses fixed profiles and run counts")
+                    or args.threads_decode != 28 or args.reserve_slots != 1):
+                raise ValueError("--preview uses fixed profiles, run counts and --reserve-slots 1")
             from .preview import run
         else:
             args.warmups = args.warmups or 1
@@ -88,12 +106,16 @@ def main():
             from .bench import run
 
         return run(args)
+    if args.command == "serve":
+        from .server import serve
+
+        sys.exit(serve(args))
     from .hardware import check
 
     check()
     manifest = check_native()
     model = model_path()
-    verify_model(model)
+    trace.mark("dependencies_initialized")
     commit = (BIN / "commit.txt").read_text().strip() if (BIN / "commit.txt").exists() else "UNKNOWN"
     from .composition import emit
 
@@ -114,7 +136,7 @@ def main():
             from .selftest import run
 
             print(f"commit={commit} manifest={manifest}", flush=True)
-            run(model, args.full, log)
+            run(model, args.full, log, reserve_slots=args.reserve_slots)
             emit(
                 log,
                 dict(
@@ -131,13 +153,18 @@ def main():
         if not prompt.strip():
             raise ValueError("Provide a prompt.")
         t = Tokenizer(model)
+        trace.mark("tokenizer_ready")
         ids = t.chat(prompt)
         validate(len(ids), args.max_tokens, args.context)
-        from .requests import chat
+        from .requests import chat, lab_variant
         from .session import Session
 
-        session = Session(stack, args.context, False, log)
-        result = chat(session, ids, args.max_tokens, t)
+        variant = lab_variant()
+        decode = t.stream()
+        del t
+        trace.mark("encoder_released")
+        session = Session(stack, args.context, False, log, reserve_slots=args.reserve_slots)
+        result = chat(session, ids, args.max_tokens, decode, variant=variant)
         emit(log, dict(phase="request", **result))
 
 

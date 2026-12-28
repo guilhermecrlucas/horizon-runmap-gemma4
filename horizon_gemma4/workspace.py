@@ -9,6 +9,9 @@ from .paths import BIN
 from .weights import check
 
 
+SHORT_MAX_TOKENS = 191
+
+
 class ArenaPrefill(ContextPrefill):
     def warmup(self):
         super().warmup()
@@ -26,7 +29,7 @@ class ArenaPrefill(ContextPrefill):
         else:
             if storage.dtype != torch.uint8 or storage.numel() != phase_mib * 2**20 + 512:
                 raise ValueError("fixed prefill workspace size")
-            if not self.layer_enabled or self.layer_threshold != 256:
+            if not self.layer_enabled or self.layer_threshold != SHORT_MAX_TOKENS:
                 raise ValueError("unexpected short bucket for fixed prefill workspace")
             warm_lengths = (125, 256)
         self.workspace_bank = storage[512 : 512 + phase_mib * 2**20]
@@ -76,7 +79,7 @@ class ArenaPrefill(ContextPrefill):
         m.reset()
         for p, saved in zip(m.pools, self.saved, strict=True):
             for device, host in zip(p.gpu, p.host, strict=True):
-                device[: p.capacity].copy_(host[: p.capacity], non_blocking=True)
+                host.upload(device, p.capacity)
             p.state.zero_()
             p.state[:128].fill_(-1)
             identity = torch.arange(p.capacity, dtype=torch.int32, device="cuda")

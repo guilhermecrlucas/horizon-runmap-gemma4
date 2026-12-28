@@ -10,7 +10,7 @@ from .layers import Slots
 from .operators import Operators
 from .paths import BIN, abi
 from .weights import check
-from .workspace import ArenaPrefill
+from .workspace import SHORT_MAX_TOKENS, ArenaPrefill
 
 P, I = (C.c_void_p, C.c_int)
 DENSE = ("attn_q", "attn_k", "attn_v", "attn_output", "ffn_gate", "ffn_up", "ffn_down")
@@ -57,7 +57,7 @@ class Layer(C.Structure):
             ("fetched", P),
             ("finished", P),
             ("slots", I),
-            ("borrowed", I),
+            ("overwritten_slots", I),
             ("down_type", I),
         ]
     )
@@ -152,7 +152,7 @@ def install(stack, context, slots, fixed):
     reserved = []
 
     class NativePrefill(parent):
-        layer_threshold = 256
+        layer_threshold = SHORT_MAX_TOKENS
         long_workspace_mib = 448
 
         def warmup(self):
@@ -284,6 +284,12 @@ def install(stack, context, slots, fixed):
             ):
                 raise RuntimeError("native workspace spans multiple device banks")
             self.borrowed = sorted(bank.borrowed)
+            overwritten_slots = [0] * len(m.pools)
+            for i, view, used in bank.free:
+                if used:
+                    plane = next(t for t in m.pools[i].gpu if t.data_ptr() == view.data_ptr())
+                    stride = plane[0].nbytes
+                    overwritten_slots[i] = max(overwritten_slots[i], (used + stride - 1) // stride)
             self.borrowed_bytes = sum((used for _, _, used in bank.free))
             for i, (info, pool) in enumerate(zip(m.layers, m.pools, strict=True)):
                 target = p.layers[i]
@@ -312,9 +318,9 @@ def install(stack, context, slots, fixed):
                     self.fetched[i].cuda_event,
                     self.finished[i].cuda_event,
                 )
-                target.slots, target.borrowed, target.down_type = (
+                target.slots, target.overwritten_slots, target.down_type = (
                     pool.capacity,
-                    int(i in bank.borrowed),
+                    overwritten_slots[i],
                     int(info["down_type"]),
                 )
             self.ready.record(m.stream)

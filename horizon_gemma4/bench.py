@@ -44,9 +44,11 @@ def panel(index, warmups, repeats):
                 )
 
 
-def horizon(index, warmups, repeats, output, *, jobs=None):
+def horizon(index, warmups, repeats, output, *, jobs=None, reserve_slots=1):
     from .hardware import check
+    from .ram import current
 
+    current()
     check()
     import torch
 
@@ -56,7 +58,7 @@ def horizon(index, warmups, repeats, output, *, jobs=None):
 
     manifest = check_native()
     with ExitStack() as stack, output.open("a", encoding="utf8") as log:
-        session = Session(stack, 32768, True, None)
+        session = Session(stack, 32768, True, None, reserve_slots=reserve_slots)
         host = torch.empty(512 if jobs is not None else 128, dtype=torch.long, pin_memory=True)
         for n in LENGTHS:
             warm(session, n)
@@ -65,6 +67,9 @@ def horizon(index, warmups, repeats, output, *, jobs=None):
             session.boundary()
             with measure(session, len(ids)) as stats:
                 result = generate(session.pre, ids, host[:limit])
+            session.trace.mark("bench_timing", ttft_s=result["ttft_s"],
+                               decode_s=result["total_s"]-result["ttft_s"],
+                               total_s=result["total_s"], decode_tps=result["decode_tps"])
             if len(result["tokens"]) != limit:
                 raise ValueError("Incomplete decode")
             emit(
@@ -135,6 +140,7 @@ def run(args):
                             str(args.warmups),
                             str(args.repeats),
                             str(output),
+                            str(args.reserve_slots),
                         ],
                         env=env,
                         check=True,
@@ -183,4 +189,5 @@ def run(args):
 
 
 if __name__ == "__main__":
-    horizon(*map(int, sys.argv[1:4]), Path(sys.argv[4]))
+    horizon(*map(int, sys.argv[1:4]), Path(sys.argv[4]),
+            reserve_slots=int(sys.argv[5]) if len(sys.argv) > 5 else 1)

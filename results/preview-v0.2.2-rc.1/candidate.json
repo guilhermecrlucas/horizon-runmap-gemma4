@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "preview-v0.2.2-rc.1",
+  "target": "preview-v0.2.2",
+  "status": "local_release_candidate",
+  "published": false,
+  "baseline": {
+    "tag": "preview-v0.2.1",
+    "commit": "e6bcfabaaef54d1478a8dd8b522f7b030984b82f",
+    "build_manifest_sha256": "caad0218be7c56c659fbc92fcc3a7273690b30b0412fe83b04e8364dce517dae"
+  },
+  "candidate": {
+    "arm": "optimized",
+    "graph_count": 1,
+    "archive": "bin-win-x64-sm120.zip",
+    "sha256": "f0a8b1958f0d272ed24cd76e95dfb96bbb53bfd83c08ef2b3768686e21aee499",
+    "build_manifest_sha256": "e5bfca331ee0f0a99c2912ee9bfd64dc5a3835d4e097618d07305b235613598d",
+    "changed_sources": {
+      "native/decode_attention.cu": "2f517cca9d719ec5c0ced71f6006b70032eb06df5eb08ac210bdcda1f3eba012",
+      "native/history_decoding.cu": "c039561a6ff1a764063abfcd6afa80de139c1d68a183fa7b1c80aca3bf4d1b6a"
+    },
+    "changed_dlls": {
+      "decode/attention.dll": "21a4c8cd902b8491c2d82f90fbeb2d71f9d7798723eb579d2e4d6423f1695223",
+      "decoding.dll": "c2cf1d1ec6b437ac6bd54534703a312ebc91395f185ab833d888cd225db668fc"
+    },
+    "unchanged_dll_count": 32
+  },
+  "excluded_experiment": {
+    "arm": "hybrid",
+    "build_manifest_sha256": "d8f2e93ab81fbc17b7ee3e9b5eac39f502f8b355ee1840ca66ae3219e4cb6500",
+    "reason": "Upper 95% confidence limit on total time above +2% at 125 inputs."
+  },
+  "panel": {
+    "gpu": "NVIDIA GeForce RTX 5070",
+    "model": "f2c28b3dc4776931ac6f879e11f203dec637ea0f14267a86ec8f6165f63f293f",
+    "context": 32768,
+    "slots": 55,
+    "lengths": [
+      125,
+      749,
+      4096,
+      16384,
+      32000
+    ],
+    "prompts_per_length": 12,
+    "outputs": 128,
+    "resamples": 20000,
+    "seed": 421337,
+    "cache_flush": false,
+    "file_cache": "UNKNOWN"
+  },
+  "evidence_sha256": {
+    "manifest.json": "971f5db9bc5eaaea6a6ac0ac16af44bbdabca64264e44b1f015909fc2c19ac37",
+    "requests.jsonl": "7124c386fbac73d4bea6f99244cc3a67de20d67fef5d19253d741e4ae5aefb75",
+    "final.json": "38204999514d57e9d600298a3eab933b107f198cc8d188c597598e5754f3842e",
+    "s40.jsonl": "05df4671bfc0c60beb5e796c8718071c9b8bdd719ffe53fe56c59b5a0b73ef52"
+  },
+  "quality": {
+    "paired_positions_per_arm_s57": 2944,
+    "optimized_positions_s40": 1280,
+    "paired_greedy_outputs_per_arm": 60,
+    "quality_log_sha256": "1a2ee85f5e72c2e3f745d6e32610235cbc8cfc8f95aa5de07d7773ccf726db3c"
+  },
+  "benchmark": {
+    "targets": [
+      749,
+      4096,
+      16384,
+      32000
+    ],
+    "gains": [
+      749,
+      4096,
+      16384,
+      32000
+    ],
+    "upper_bound_above_2": [],
+    "time_pass": true,
+    "memory_pass": true,
+    "benchmark_pass": true
+  },
+  "eligible": true,
+  "independent_review": "pending"
+}

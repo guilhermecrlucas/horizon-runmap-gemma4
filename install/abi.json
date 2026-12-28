@@ -1,0 +1,242 @@
+{
+  "blas-gemm.dll": [
+    "prefill_cublas"
+  ],
+  "context/arena.dll": [
+    "bind_arena",
+    "fallback_peak"
+  ],
+  "context/attention.dll": [
+    "long_decode",
+    "long_prefill"
+  ],
+  "context/probe.dll": [
+    "teacher_logits"
+  ],
+  "cudart64_12.dll": [
+    "cudaFreeHost",
+    "cudaGraphExecDestroy",
+    "cudaGraphLaunch",
+    "cudaHostAlloc",
+    "cudaHostGetDevicePointer"
+  ],
+  "decode/attention.dll": [
+    "attention_position",
+    "local_attend"
+  ],
+  "decode/cache.dll": [
+    "cached",
+    "embed_token",
+    "gemv",
+    "make_loop",
+    "routed"
+  ],
+  "decode/dma.dll": [
+    "stage_dma"
+  ],
+  "decode/graph.dll": [
+    "attention_position",
+    "cached",
+    "embed_token",
+    "expert_partition",
+    "gemv",
+    "make_loop",
+    "request_graph",
+    "routed",
+    "run_request",
+    "start_fills"
+  ],
+  "decode/handoff.dll": [
+    "choose_last_use",
+    "keep_last_use"
+  ],
+  "decode/norm.dll": [
+    "vector_norm"
+  ],
+  "decode/prefill.dll": [
+    "embed_prompt",
+    "gemv",
+    "mmq_group",
+    "plan_experts",
+    "quant_prompt",
+    "routed",
+    "stage_group"
+  ],
+  "decode/shared.dll": [
+    "finish_layer",
+    "fused_qkv_cache",
+    "fused_shared_gate_up",
+    "gemv",
+    "gemv_prequantized",
+    "norm_q",
+    "qkv_projection",
+    "quant_only",
+    "routed",
+    "router",
+    "router_parallel",
+    "shared_route_rows"
+  ],
+  "decoding.dll": [
+    "flash_decode"
+  ],
+  "dxgi-memory-v2.dll": [
+    "dxgi_close",
+    "read_memory"
+  ],
+  "fast.dll": [
+    "gemv",
+    "routed"
+  ],
+  "fusions-tuned.dll": [
+    "finish_layer",
+    "fused_qkv_cache",
+    "fused_shared_gate_up",
+    "gemv",
+    "gemv_prequantized",
+    "norm_q",
+    "qkv_projection",
+    "quant_only",
+    "routed",
+    "router",
+    "router_parallel"
+  ],
+  "ggml-base.dll": [
+    "ggml_get_type_traits",
+    "ggml_quantize_chunk"
+  ],
+  "packed/arena.dll": [
+    "arena_span"
+  ],
+  "packed/packed.dll": [
+    "dense_weights",
+    "retain"
+  ],
+  "pipeline/guarded.dll": [
+    "embed_prompt",
+    "gemv",
+    "guarded_table",
+    "mmq_group",
+    "plan_experts",
+    "quant_prompt",
+    "routed",
+    "stage_group"
+  ],
+  "pipeline/handoff.dll": [
+    "copy_dest",
+    "dense_weights",
+    "rank_dest",
+    "retain"
+  ],
+  "pipeline/pipeline.dll": [
+    "embed_prompt",
+    "fetch_layer",
+    "gemv",
+    "mmq_group",
+    "plan_experts",
+    "quant_prompt",
+    "routed",
+    "stage_group",
+    "table_group"
+  ],
+  "pipeline/resident.dll": [
+    "embed_prompt",
+    "gemv",
+    "mmq_group",
+    "plan_experts",
+    "quant_prompt",
+    "resident_group",
+    "resident_map",
+    "resident_stage",
+    "routed",
+    "stage_group"
+  ],
+  "pipeline/shortarena.dll": [
+    "arena_span"
+  ],
+  "planar/blas.dll": [
+    "free_blas",
+    "init_blas"
+  ],
+  "planar/down.dll": [
+    "convert_cache",
+    "finish_layer",
+    "fused_qkv_cache",
+    "fused_shared_gate_up",
+    "gemv",
+    "gemv_prequantized",
+    "norm_q",
+    "partition10",
+    "qkv_projection",
+    "quant_only",
+    "routed",
+    "router",
+    "router_parallel",
+    "shared_route_rows",
+    "vector_norm"
+  ],
+  "planar/guarded.dll": [
+    "embed_prompt",
+    "gemv",
+    "guarded_table",
+    "mmq_group",
+    "plan_experts",
+    "quant_prompt",
+    "routed",
+    "stage_group"
+  ],
+  "planar/projection.dll": [
+    "finish_layer",
+    "fused_qkv_cache",
+    "fused_shared_gate_up",
+    "gemv",
+    "gemv_prequantized",
+    "norm_q",
+    "qkv_projection",
+    "quant_only",
+    "routed",
+    "router",
+    "router_parallel",
+    "shared_route_rows",
+    "vec_output",
+    "vec_qkv",
+    "vec_unpack",
+    "vector_norm"
+  ],
+  "planar/resident.dll": [
+    "embed_prompt",
+    "gemv",
+    "mmq_group",
+    "plan_experts",
+    "quant_prompt",
+    "resident_group",
+    "resident_map",
+    "resident_stage",
+    "routed",
+    "stage_group"
+  ],
+  "prefill-compat.dll": [
+    "prefill_aux_size",
+    "prefill_plan_size",
+    "prefill_request",
+    "prefill_request_fused"
+  ],
+  "private-base.dll": [
+    "ggml_get_type_traits"
+  ],
+  "stock.dll": [
+    "prefill_attention",
+    "prefill_close",
+    "prefill_geglu",
+    "prefill_matrix",
+    "prefill_norm",
+    "prefill_open",
+    "prefill_peak",
+    "prefill_reduce"
+  ],
+  "unpack.dll": [
+    "unpack"
+  ],
+  "workspace.dll": [
+    "arena_span"
+  ]
+}

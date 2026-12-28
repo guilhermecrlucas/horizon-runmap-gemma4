@@ -106,15 +106,20 @@ class Reservation:
             raise RuntimeError("Failed to release the CUDA reservation") from errors[0]
 
 
+def slot_ceiling(available, reserve, unit, maximum, reserve_slots):
+    """Apply the extra headroom to the capacity D would actually select."""
+    return min(maximum, (available - reserve) // unit) - reserve_slots
+
+
 class CacheBank:
     """Map fixed tensors first and choose S once from the remaining board budget."""
 
-    def __init__(self, layout, workspace, monitor, maximum, minimum, margin):
+    def __init__(self, layout, workspace, monitor, maximum, minimum, margin, *, reserve_slots=0):
         self.layout = layout
         self.unit = sum(layout.strides)
         self.fixed = workspace + layout.static_bytes
         free = monitor.read()["nvml_free"]
-        required = self.fixed + minimum * self.unit + (640 + 500) * 2**20
+        required = self.fixed + (minimum + reserve_slots) * self.unit + (640 + 500) * 2**20
         if free < required:
             raise MemoryError(
                 f"Insufficient free VRAM for S={minimum}: {free / 2**20:.0f} MiB available, at least {required / 2**20:.0f} MiB required"
@@ -139,10 +144,10 @@ class CacheBank:
                 self.after_fixed["nvml_free"] - 500 * 2**20,
                 self.after_fixed["local_budget"] - self.after_fixed["local_usage"] - margin,
             )
-            self.ceiling = min(maximum, (available - reserve) // self.unit)
+            self.ceiling = slot_ceiling(available, reserve, self.unit, maximum, reserve_slots)
             if self.ceiling < minimum:
                 raise MemoryError(
-                    f"Insufficient free VRAM after fixed arena allocation: NVML {self.after_fixed['nvml_free'] / 2**20:.0f} MiB, required {(reserve + minimum * self.unit) / 2**20 + 500:.0f} MiB, usable budget {available / 2**20:.0f} MiB, S={self.ceiling} < 17"
+                    f"Insufficient free VRAM after fixed arena allocation: NVML {self.after_fixed['nvml_free'] / 2**20:.0f} MiB, required {(reserve + (minimum + reserve_slots) * self.unit) / 2**20 + 500:.0f} MiB, usable budget {available / 2**20:.0f} MiB, S={self.ceiling} < 17"
                 )
             self.active = self.ceiling
             end = vm.up(self.fixed + self.unit * self.ceiling)

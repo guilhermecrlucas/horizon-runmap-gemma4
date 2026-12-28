@@ -4,6 +4,7 @@ import torch
 
 from .dense import ptr
 from .graph import OverlapDecoder
+from .hardware import route_rows
 from .paths import BIN, abi
 from .weights import check, linear, norm
 
@@ -12,7 +13,14 @@ class SharedDecoder(OverlapDecoder):
     def __init__(self, *args):
         super().__init__(*args)
         self.shared_lib = C.CDLL(str(BIN / "decode" / "shared.dll"))
-        self.shared_lib.shared_route.argtypes = [ptr] * 12
+        self.route_rows = route_rows(torch.cuda.get_device_properties(self.stream.device).multi_processor_count)
+        self.shared_lib.shared_route_rows.argtypes = [ptr] * 12 + [C.c_int]
+        self.shared_lib.gemv.argtypes = [ptr] * 6 + [C.c_int, C.c_int, ptr]
+        self.branch = torch.cuda.Stream()
+        self.branch_ready = torch.cuda.Event()
+        self.branch_done = torch.cuda.Event()
+        for fence in (self.branch_ready, self.branch_done):
+            fence.record(self.stream)
         self.shared_q = torch.empty(2816, dtype=torch.int8, device="cuda")
         self.shared_s = torch.empty(88, device="cuda")
 
@@ -34,7 +42,9 @@ class SharedDecoder(OverlapDecoder):
             weights,
             ids,
         )
-        check(self.shared_lib.shared_route(*(t.data_ptr() for t in buffers), self.cstream))
+        check(self.shared_lib.shared_route_rows(
+            *(t.data_ptr() for t in buffers), self.cstream, self.route_rows
+        ))
         return (weights, ids)
 
     def shared(self, x, layer):
@@ -42,12 +52,37 @@ class SharedDecoder(OverlapDecoder):
             return super().shared(x, layer)
         gate, up = (layer["ffn_gate"], layer["ffn_up"])
         buffers = (gate.w, gate.s, up.w, up.s, self.shared_q, self.shared_s, up.out)
-        check(
-            self.fusion.fused_shared_gate_up(
-                *(t.data_ptr() for t in buffers), up.rows, up.cols, self.cstream
-            )
-        )
-        return self.vector_norm(linear(up.out, layer["ffn_down"]), layer["post_ffw_norm_1"])
+        # In graph_ffn, start_fills has already queued acquisition on the
+        # compute stream. Keep its head start, then fork the shared products.
+        self.branch_ready.record(self.stream)
+        self.branch.wait_event(self.branch_ready)
+        stream = self.branch.cuda_stream
+        check(self.fusion.fused_shared_gate_up(
+            *(t.data_ptr() for t in buffers), up.rows, up.cols, stream
+        ))
+        # The branch owns its Q8 scratch until the join. The gate has consumed
+        # the shared input before down quantizes the GELU product in its place.
+        down = layer["ffn_down"]
+        args = (down.w, down.s, up.out, down.out, self.shared_q, self.shared_s)
+        check(self.shared_lib.gemv(
+            *(t.data_ptr() for t in args), down.rows, down.cols, stream
+        ))
+        out = torch.empty_like(down.out)
+        check(self.norm_lib.vector_norm(
+            down.out.data_ptr(), layer["post_ffw_norm_1"].data_ptr(), out.data_ptr(), stream
+        ))
+        self.branch_done.record(self.branch)
+        return out
+
+    def wait_shared(self):
+        self.stream.wait_event(self.branch_done)
+
+    def finish_layer(self, x, shared, routed, layer):
+        # The routed reductions and miss service are independent of shared.
+        # Join before the original post kernel consumes both partial outputs.
+        if self.dynamic:
+            self.wait_shared()
+        return super().finish_layer(x, shared, routed, layer)
 
 
 class LongAttention:

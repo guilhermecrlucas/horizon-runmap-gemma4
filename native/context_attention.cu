@@ -77,9 +77,9 @@ __global__ void attention_tiles(const half *q,const half *keys,const half *value
 }
 template<int D,int GROUP,int WARPS,bool NORMALIZE_FIRST=false>
 __global__ void ordered_full(const float *q,const half *k,const half *v,float *y,int extent,
-                       const long long *position,float *workspace,bool short_only) {
+                       const long long *position,float *workspace,int short_limit) {
     const int n=position ? int(min(*position+1, static_cast<long long>(extent))) : extent;
-    if (short_only && n>4096) return;
+    if (short_limit && n>short_limit) return;
     extern __shared__ float short_scores[]; float *scores=n<=4096?short_scores:workspace+blockIdx.x*extent;
     __shared__ float partial[WARPS];
     int h=blockIdx.x, tid=threadIdx.x, lane=tid%32, warp=tid/32;
@@ -134,7 +134,7 @@ extern "C" __declspec(dllexport) int long_decode(const float *q,const half *k,co
         const long long *pos,float *scratch,float *den,int capacity,bool split,cudaStream_t stream) {
     if(capacity<4096 || capacity>32768) return cudaErrorInvalidValue;
     {
-        ordered_full<512,8,16><<<16,512,4096*sizeof(float),stream>>>(q,k,v,out,capacity,pos,scratch,split);
+        ordered_full<512,8,16><<<16,512,4096*sizeof(float),stream>>>(q,k,v,out,capacity,pos,scratch,split?4096:0);
     }
     if(split) {
         split_scores<512,8><<<dim3((capacity+7)/8,16),256,0,stream>>>(q,k,pos,scratch,capacity);
