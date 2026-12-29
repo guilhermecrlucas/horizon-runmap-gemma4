@@ -2,6 +2,8 @@
 
 Run Gemma 4 locally on Windows. Chat in the terminal or keep the model loaded for apps that use the text endpoints of OpenAI Chat Completions.
 
+**94.94% agreement with the original BF16 model, compared with 85.47% for Google's official QAT Q4_0.** In a [12,450-question evaluation](#why-we-chose-these-weights) using llama.cpp, the weights we chose for Horizon matched Gemma's original multiple-choice answers more often on all three tasks.
+
 **How does a 16.95 GB model run on a 12 GB card?** Horizon uses VRAM as a cache for Gemma’s experts. Each layer keeps recently used experts on the GPU and brings missing weights in from system RAM. The GPU handles expert computation. Horizon overlaps transfers with other work and runs each decode step as a single CUDA graph.
 
 [Install and run](#install-and-run) · [RTX 5070 results](#performance-on-the-rtx-5070) · [API examples](docs/SERVER.md#examples)
@@ -77,6 +79,22 @@ Horizon used **21.36% less time per answer** than llama.cpp CD and **33.86% less
 CD was the fastest of three cache profiles on 12 separate calibration questions. Horizon used local Python calls and llama.cpp streamed over loopback HTTP. Response times start with the input tokens ready. Startup is measured separately. On the 49 questions where v0.2.2 and CD produced identical text, Horizon finished first on all 49.
 
 [Results and per-question data](results/preview-v0.2.2/table.md) · [Timing method](docs/TECHNICAL.md#measuring-natural-responses) · [Earlier fixed-length benchmarks](docs/HISTORY.md) · [Changelog](CHANGELOG.md)
+
+## Why we chose these weights
+
+We chose [Unsloth UD-Q4_K_M](https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF) to preserve the choices of Google's original Gemma 4 26B-A4B-it. We scored the same 12,450 questions from ARC-Easy, PIQA and HellaSwag in llama.cpp b13077, independently of Horizon.
+
+| Gemma 4 weights | File size | BF16 agreement | Disagreements | Answer-key accuracy |
+|---|---:|---:|---:|---:|
+| [Original BF16](https://huggingface.co/google/gemma-4-26B-A4B-it) | 50.51 GB | 100.00% | 0 | 57.94% |
+| **Unsloth UD-Q4_K_M · Horizon** | 16.95 GB | **94.94%** | **630** | 57.80% |
+| [Google QAT Q4_0](https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf) | 14.44 GB | 85.47% | 1,809 | **59.25%** |
+
+**65.17% fewer disagreements with BF16 for 2.51 GB more disk space.** UD-Q4_K_M matched BF16 on 11,820 questions, 1,179 more than Google's QAT Q4_0. Google's version got 181 more answers right against the answer key. Agreement includes cases where both models made the same mistake.
+
+Horizon makes the larger file practical on a 12 GB RTX 5070 by caching selected experts in VRAM and overlapping transfers from system RAM with computation. The file sizes above describe storage. We did not measure the difference in VRAM requirements.
+
+[All five configurations and per-task results](results/weight-fidelity/README.md) · [Methodology](results/weight-fidelity/methodology.md) · [Per-question scores (CSV.gz)](results/weight-fidelity/choices.csv.gz) · [Verify the results](results/weight-fidelity/README.md#check-the-numbers)
 
 ## Credits and terms
 
